@@ -1,0 +1,11 @@
+{
+  "required": true,
+  "package": "io.github.santiagocst.afkbot.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "KeyMappingAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -1,0 +1,168 @@
+package io.github.santiagocst.afkbot;
+
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.CycleButton;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Consumer;
+
+public final class AfkScreen extends Screen {
+    private final ConfigStore store;
+    private final BotEngine engine;
+    private Page page = Page.ACTIONS;
+    private final List<NumericLabel> numericLabels = new ArrayList<>();
+    private int left;
+    private int row;
+
+    public AfkScreen(ConfigStore store, BotEngine engine) {
+        super(Component.literal("AFK Bot"));
+        this.store = store;
+        this.engine = engine;
+    }
+
+    @Override
+    protected void init() {
+        numericLabels.clear();
+        left = (width - Math.min(376, width - 16)) / 2;
+        int panelWidth = width - left * 2;
+        BotConfig config = store.config();
+        ProfileSettings settings = config.selectedSettings();
+
+        addRenderableWidget(CycleButton.<Profile>builder(profile -> Component.literal(profile.label()), config.selectedProfile)
+                .withValues(Profile.values())
+                .create(left, 27, panelWidth, 20, Component.literal("Perfil"), (button, profile) -> {
+                    config.selectedProfile = profile;
+                    store.save();
+                    rebuildWidgets();
+                }));
+
+        int tabWidth = panelWidth / Page.values().length;
+        for (int index = 0; index < Page.values().length; index++) {
+            Page tab = Page.values()[index];
+            int x = left + index * tabWidth;
+            int buttonWidth = index == Page.values().length - 1 ? panelWidth - index * tabWidth : tabWidth;
+            Button button = addRenderableWidget(Button.builder(Component.literal(tab.label), ignored -> {
+                page = tab;
+                rebuildWidgets();
+            }).bounds(x, 52, buttonWidth, 20).build());
+            button.active = tab != page;
+        }
+
+        row = 0;
+        switch (page) {
+            case ACTIONS -> {
+                toggle("Atacar", settings.attackEnabled, value -> settings.attackEnabled = value);
+                toggle("Usar", settings.useEnabled, value -> settings.useEnabled = value);
+                toggle("Mantener uso", settings.holdUse, value -> settings.holdUse = value);
+                seconds("Intervalo de acción (s)", settings.actionIntervalTicks, value -> settings.actionIntervalTicks = value);
+                toggle("Apagado automático", settings.shutdownEnabled, value -> settings.shutdownEnabled = value);
+                seconds("Apagar tras (s)", settings.shutdownAfterTicks, value -> settings.shutdownAfterTicks = value);
+            }
+            case MOVEMENT -> {
+                toggle("Mover", settings.movementEnabled, value -> settings.movementEnabled = value);
+                addRenderableWidget(CycleButton.<MovementPattern>builder(
+                        pattern -> Component.literal(pattern.label()), settings.movementPattern)
+                        .withValues(MovementPattern.values())
+                        .create(left, nextY(), panelWidth, 20, Component.literal("Patrón"), (button, pattern) -> {
+                            settings.movementPattern = pattern;
+                            store.save();
+                        }));
+                seconds("Duración del paso (s)", settings.stepTicks, value -> settings.stepTicks = value);
+                seconds("Repetir cada (s)", settings.movementIntervalTicks, value -> settings.movementIntervalTicks = value);
+                toggle("Agacharse al mover", settings.sneakWhileMoving, value -> settings.sneakWhileMoving = value);
+                decimal("Desvío máximo (bloques)", config.maxDriftBlocks, 0.1, 16.0,
+                        value -> config.maxDriftBlocks = value);
+            }
+            case EXTRA -> {
+                toggle("Saltar", settings.jumpEnabled, value -> settings.jumpEnabled = value);
+                seconds("Saltar cada (s)", settings.jumpIntervalTicks, value -> settings.jumpIntervalTicks = value);
+            }
+            case SAFETY -> {
+                toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
+                decimal("Vida mínima (puntos)", config.healthThreshold, 0.5, 20.0,
+                        value -> config.healthThreshold = value);
+                toggle("Durabilidad baja", config.stopOnLowDurability, value -> config.stopOnLowDurability = value);
+                toggle("Desconexión", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
+                toggle("Cambio de dimensión", config.stopOnDimensionChange, value -> config.stopOnDimensionChange = value);
+                toggle("Desvío de posición", config.stopOnDrift, value -> config.stopOnDrift = value);
+            }
+        }
+
+        int footerY = height - 24;
+        addRenderableWidget(Button.builder(Component.literal("Iniciar"), button -> {
+            engine.start(minecraft);
+            if (engine.state() == BotEngine.State.RUNNING) {
+                minecraft.gui.setScreen(null);
+            }
+        }).bounds(left, footerY, (panelWidth - 4) / 2, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Detener"), button -> engine.stop(minecraft, "Detenido manualmente"))
+                .bounds(left + (panelWidth - 4) / 2 + 4, footerY, (panelWidth - 4) / 2, 20).build());
+    }
+
+    private int nextY() {
+        return 79 + row++ * 21;
+    }
+
+    private void toggle(String label, boolean initial, Consumer<Boolean> update) {
+        int panelWidth = width - left * 2;
+        addRenderableWidget(CycleButton.onOffBuilder(initial)
+                .create(left, nextY(), panelWidth, 20, Component.literal(label), (button, value) -> {
+                    update.accept(value);
+                    store.save();
+                }));
+    }
+
+    private void seconds(String label, int ticks, Consumer<Integer> update) {
+        decimal(label, ticks / 20.0, 0.05, 86400.0, value -> update.accept((int) Math.round(value * 20.0)));
+    }
+
+    private void decimal(String label, double initial, double min, double max, Consumer<Double> update) {
+        int y = nextY();
+        numericLabels.add(new NumericLabel(label, y + 6));
+        int panelWidth = width - left * 2;
+        EditBox field = new EditBox(font, left + panelWidth - 86, y, 86, 20, Component.literal(label));
+        field.setMaxLength(12);
+        field.setValue(String.format(Locale.ROOT, "%.2f", initial));
+        field.setResponder(text -> {
+            try {
+                double value = Double.parseDouble(text.replace(',', '.'));
+                boolean valid = Double.isFinite(value) && value >= min && value <= max;
+                field.setTextColor(valid ? 0xFFE0E0E0 : 0xFFFF7777);
+                if (valid) {
+                    update.accept(value);
+                    store.save();
+                }
+            } catch (NumberFormatException exception) {
+                field.setTextColor(0xFFFF7777);
+            }
+        });
+        addRenderableWidget(field);
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+        graphics.centeredText(font, title, width / 2, 9, 0xFFFFFFFF);
+        for (NumericLabel label : numericLabels) {
+            graphics.text(font, label.text(), left + 4, label.y(), 0xFFE0E0E0);
+        }
+    }
+
+    private record NumericLabel(String text, int y) { }
+
+    private enum Page {
+        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), SAFETY("Seguridad");
+
+        private final String label;
+
+        Page(String label) {
+            this.label = label;
+        }
+    }
+}

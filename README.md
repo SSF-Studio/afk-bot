@@ -1,0 +1,20 @@
+# AFK Bot
+
+Mod Fabric **solo de cliente** para Minecraft **26.3**. Requiere Java 25, Fabric Loader 0.20.1 y Fabric API `0.169.0+26.3`. El servidor no instala el mod.
+
+## Windows
+
+```bat
+gradlew.bat build
+gradlew.bat runClient
+```
+
+El archivo para instalar queda en `build/libs/afkbot-0.1.0.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
+
+Dentro de un mundo, pulsa **M + N** en cualquier orden para abrir el menú. Puedes cambiar ambas teclas desde Controles, categoría AFK Bot. Al abrir el menú, el bot se pausa y libera las teclas. El botón **Iniciar** inicia el perfil seleccionado; **Detener** lo para.
+
+El mod usa las asignaciones de movimiento, ataque, uso, agacharse y salto de Minecraft. Si la tecla derecha está asignada a **X**, el bot usará **X**; no hace falta cambiarla en el mod.
+
+Cada perfil guarda sus propios ajustes de acciones, movimiento, saltos y apagado. Las protecciones de vida, durabilidad, desconexión, dimensión y desvío están activadas por defecto. La configuración se guarda en `config/afkbot.json`; un JSON dañado se reemplaza en memoria por valores seguros y se informa en el log.
+
+Mientras funciona, el mod desactiva temporalmente la pausa al perder foco y la restaura al pausar o detener. Los clics se entregan al `KeyMapping` del juego, por lo que no requieren capturar el ratón. Las acciones se programan en ticks del cliente.
