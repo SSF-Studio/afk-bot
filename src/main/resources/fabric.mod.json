@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "afkbot",
+  "version": "${version}",
+  "name": "AFK Bot",
+  "description": "Automatización configurable de acciones del propio jugador.",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "io.github.santiagocst.afkbot.AfkBotClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
