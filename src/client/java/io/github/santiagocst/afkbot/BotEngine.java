@@ -25,7 +25,7 @@ import java.util.Set;
 public final class BotEngine {
     private static final SystemToast.SystemToastId STOP_TOAST = new SystemToast.SystemToastId(10000L);
     private static final int RESPAWN_DELAY_TICKS = 60;
-    private static final int RESPAWN_TIMEOUT_TICKS = 300;
+    private static final int RESPAWN_TIMEOUT_TICKS = 700;
     private static final int BACK_TIMEOUT_TICKS = 400;
     private static final int RECOVERY_COOLDOWN_TICKS = 2400;
     private static long playerTeleportCount;
@@ -54,6 +54,7 @@ public final class BotEngine {
     private int jumpPhaseTicks;
     private boolean seenAir;
     private boolean recoveryArmed;
+    private boolean resumeAfterRecovery;
     private RecoveryPhase recoveryPhase = RecoveryPhase.IDLE;
     private int recoveryTicks;
     private int arrivalTicks;
@@ -190,12 +191,14 @@ public final class BotEngine {
 
         elapsedTicks++;
         if (settings.shutdownEnabled && elapsedTicks >= settings.shutdownAfterTicks) {
+            recoveryArmed = false;
             stop(client, "Temporizador de apagado");
             return;
         }
 
         if (config.antiAfkEnabled) {
-            if (maneuver.due(elapsedTicks)) {
+            if (maneuver.due(elapsedTicks) && client.player.onGround() && !client.player.isPassenger()
+                    && !client.player.isInWater() && !client.player.isInLava()) {
                 maneuver.start(config.maxDriftBlocks);
                 ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
                 ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
@@ -216,6 +219,7 @@ public final class BotEngine {
                 hold(client.options.keyShift, input.sneak());
                 hold(client.options.keyUse, false);
                 if (input.status() == ManeuverEngine.Status.DONE) {
+                    resetMovementPhase(settings);
                     maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
                     AfkBotClient.LOGGER.info("AFK Bot: posición y vista recuperadas; perfil reanudado");
                 }
@@ -260,6 +264,18 @@ public final class BotEngine {
         double dx = position.x - origin.x;
         double dz = position.z - origin.z;
         return dx * dx + dz * dz;
+    }
+
+    private void resetMovementPhase(ProfileSettings settings) {
+        jumpPhase = JumpPhase.NONE;
+        jumpPhaseTicks = 0;
+        seenAir = false;
+        if (settings.movementEnabled && settings.movementPattern == MovementPattern.SQUARE) {
+            long period = Math.max(settings.movementIntervalTicks, 4L * settings.stepTicks);
+            movementTicks = movementTicks / period * period + 4L * settings.stepTicks;
+        } else {
+            movementTicks = 0;
+        }
     }
 
     private static boolean physicalDown(KeyMapping mapping) {
@@ -345,6 +361,14 @@ public final class BotEngine {
 
     private boolean recoveryTick(Minecraft client) {
         if (client.getConnection() == null) {
+            if (recoveryPhase == RecoveryPhase.IDLE) {
+                recoveryArmed = false;
+                if (state != State.RUNNING) {
+                    restorePauseSetting(client);
+                }
+                AfkBotClient.LOGGER.info("Recuperación cancelada por desconexión");
+                return false;
+            }
             failRecovery(client, "Desconexión durante la recuperación");
             return true;
         }
@@ -440,6 +464,7 @@ public final class BotEngine {
 
     private void failRecovery(Minecraft client, String reason) {
         recoveryArmed = false;
+        resumeAfterRecovery = false;
         recoveryPhase = RecoveryPhase.IDLE;
         respawningPlayer = null;
         recoveryStatus = "";
@@ -451,6 +476,13 @@ public final class BotEngine {
         client.player.absSnapRotationTo(savedYaw, savedPitch);
         recoveryPhase = RecoveryPhase.IDLE;
         respawningPlayer = null;
+        if (!resumeAfterRecovery) {
+            recoveryArmed = false;
+            recoveryStatus = "";
+            stop(client, "Regresó al punto; inicio manual pendiente");
+            return;
+        }
+        resetMovementPhase(store.config().profiles.get(activeProfile));
         if (!changedPauseSetting) {
             savedPauseOnLostFocus = client.options.pauseOnLostFocus;
             changedPauseSetting = true;
@@ -467,6 +499,7 @@ public final class BotEngine {
     }
 
     public void openMenu(Minecraft client) {
+        resumeAfterRecovery = false;
         if (state == State.RUNNING) {
             pause(client);
         } else {
@@ -488,6 +521,7 @@ public final class BotEngine {
         savedYaw = client.player.getYRot();
         savedPitch = client.player.getXRot();
         recoveryArmed = store.config().respawnAndBack;
+        resumeAfterRecovery = true;
         recoveryPhase = RecoveryPhase.IDLE;
         recoveryStatus = "";
         recoveryNoticeUntil = 0;
@@ -514,6 +548,7 @@ public final class BotEngine {
     }
 
     public void pause(Minecraft client) {
+        resumeAfterRecovery = false;
         pause(client, "Menú abierto");
     }
 
@@ -545,6 +580,7 @@ public final class BotEngine {
 
     public void stopManually(Minecraft client) {
         recoveryArmed = false;
+        resumeAfterRecovery = false;
         recoveryPhase = RecoveryPhase.IDLE;
         respawningPlayer = null;
         recoveryStatus = "";
@@ -573,20 +609,27 @@ public final class BotEngine {
     }
 
     public void extractHud(GuiGraphicsExtractor graphics) {
-        if (state == State.STOPPED && stopReason.isEmpty()) {
+        if (state == State.STOPPED && stopReason.isEmpty() && !recoveryArmed) {
             return;
         }
         Minecraft client = Minecraft.getInstance();
         String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
-        String detail = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
-                : maneuver.active() ? "Maniobra anti-AFK"
+        String detail = maneuver.active() ? "Maniobra anti-AFK"
                 : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus : "Activo"
-                : recoveryArmed ? "Esperando pantalla de muerte"
                 : state == State.PAUSED ? "Pausado: " + stopReason : "Detenido: " + stopReason;
-        int width = Math.max(client.font.width(line), client.font.width(detail)) + 12;
-        graphics.fill(5, 5, width + 5, 31, 0xA0000000);
+        String recoveryLine = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
+                : recoveryArmed && state != State.RUNNING ? "Recuperación: esperando muerte" : null;
+        int width = Math.max(client.font.width(line), client.font.width(detail));
+        if (recoveryLine != null) {
+            width = Math.max(width, client.font.width(recoveryLine));
+        }
+        width += 12;
+        graphics.fill(5, 5, width + 5, recoveryLine == null ? 31 : 43, 0xA0000000);
         graphics.text(client.font, line, 11, 9, 0xFFFFFFFF, true);
         graphics.text(client.font, detail, 11, 20, state == State.RUNNING ? 0xFF9AE6A0 : 0xFFFFCC80, true);
+        if (recoveryLine != null) {
+            graphics.text(client.font, recoveryLine, 11, 31, 0xFFFFCC80, true);
+        }
     }
 
     public String formatElapsed() {

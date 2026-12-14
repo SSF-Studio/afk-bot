@@ -68,7 +68,7 @@ public final class ManeuverEngine {
                 do {
                     choice = Action.values()[random.nextInt(Action.values().length)];
                 } while (index > 0 && choice == actions[index - 1]
-                        || maxDrift < 1.0 && choice == Action.STEP);
+                        || maxDrift < 1.2 && choice == Action.STEP);
                 actions[index] = choice;
             }
         } while (Arrays.equals(actions, lastActions));
