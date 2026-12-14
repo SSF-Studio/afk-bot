@@ -9,7 +9,7 @@ gradlew.bat build
 gradlew.bat runClient
 ```
 
-El archivo para instalar queda en `build/libs/afkbot-0.1.0.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
+El archivo para instalar queda en `build/libs/afkbot-0.1.1.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
 
 Dentro de un mundo, pulsa **M + N** en cualquier orden para abrir el menú. Puedes cambiar ambas teclas desde Controles, categoría AFK Bot. Al abrir el menú, el bot se pausa y libera las teclas. El botón **Iniciar** inicia el perfil seleccionado; **Detener** lo para.
 
