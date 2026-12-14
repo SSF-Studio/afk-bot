@@ -19,6 +19,8 @@ La especificación está en @AGENTS.md. Codex implementa; **tu rol es revisar**.
 6. **Cliente:** el mod no exige nada al servidor.
 7. **Configuración:** valores inválidos (cero, negativos, JSON dañado) no rompen el juego.
 8. **Alcance:** nada de lo listado como fuera de alcance.
+9. **Reaparición:** un solo `/back` por muerte, sin bucles; solo reanuda si vuelve al punto guardado.
+10. **Maniobras anti-AFK:** restauran posición y vista, sin atacar ni usar mientras duran, y respetan el desvío máximo.
 
 ## Formato de la respuesta
 

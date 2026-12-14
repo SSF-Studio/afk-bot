@@ -55,6 +55,33 @@ Detener el bot y soltar todas las teclas si:
 
 Mostrar el motivo de la detención en pantalla y en el log.
 
+## Reaparición tras morir
+
+El servidor tiene un plugin de médicos: a veces, al morir, el jugador queda 1 minuto esperando que lo revivan y después sale la pantalla de muerte.
+
+- Interruptor en el menú, pestaña Seguridad: "Reaparecer y volver". Apagado por defecto.
+- Se activa solo si el bot se inició y el jugador no lo detuvo a mano. Sigue armado aunque el bot ya se haya detenido por vida baja, muerte u otra pantalla.
+- Cuando aparezca la pantalla de muerte, esperar unos segundos, reaparecer, esperar a que cargue el mundo y enviar el comando `/back` una sola vez.
+- No rendirse antes de tiempo ni interactuar con el plugin durante la espera del médico.
+- Las protecciones de desvío y dimensión se suspenden entre la muerte y la llegada de `/back`.
+- Al llegar, si está en la dimensión y a menos del desvío máximo del punto guardado, recuperar la vista guardada y reanudar el mismo perfil. Si no, quedarse detenido.
+- Sin reintentos: si reaparecer o `/back` fallan, quedarse detenido. Si vuelve a morir antes de 2 minutos de haber reanudado, quedarse detenido.
+- Mostrar cada paso en pantalla y en el log.
+
+## Maniobras anti-AFK
+
+El servidor detecta actividad repetitiva y expulsa. Santiago informa que el dueño del servidor autorizó evadir ese sistema (2026-12-14).
+
+- Interruptor "Maniobras anti-AFK", apagado por defecto, con intervalo mínimo y máximo editables (40 y 120 s).
+- Al pulsar Iniciar, guardar posición (X, Y, Z) y vista (yaw y pitch) leyéndolas del jugador. No hace falta abrir F3.
+- Tras un tiempo aleatorio dentro del intervalo, pausar la acción del perfil y hacer una maniobra de 2 a 4 acciones al azar: girar la cámara (hasta 360°) y mirar arriba o abajo, saltar, agacharse, dar pasos cortos y quedarse quieto un momento.
+- Los giros se reparten en varios ticks con velocidad variable, nunca de golpe. Las duraciones y el orden cambian cada vez. No repetir la misma maniobra dos veces seguidas.
+- Durante la maniobra no atacar ni usar.
+- Al terminar, volver a la posición guardada con las teclas del juego (tolerancia 0,15 bloques) y recuperar exactamente la vista guardada antes de reanudar.
+- Las maniobras no pueden superar el desvío máximo. Si no logra volver en 5 s, detener el bot.
+- Variar también un ±20 % el intervalo entre clics mientras las maniobras estén activadas.
+- Las protecciones de vida, durabilidad, desconexión y desvío siguen activas. Abrir el menú o detener corta la maniobra y suelta las teclas.
+
 ## Funcionamiento sin atención
 
 - Debe seguir funcionando con la ventana sin foco o minimizada. Revisa la pausa al perder foco y el manejo de clics sin el ratón capturado.
@@ -67,7 +94,7 @@ JSON en `config/afkbot.json`. Se guarda al cambiar algo en el menú. Si el archi
 
 ## Fuera de alcance
 
-Sin reconexión automática, sin mensajes de chat, sin apuntar a entidades, sin funciones que den ventaja en combate.
+Sin reconexión automática, sin mensajes de chat (la única excepción es el `/back` de la reaparición), sin apuntar a entidades, sin funciones que den ventaja en combate.
 
 ## Orden de trabajo
 
@@ -79,6 +106,8 @@ Un commit por paso y revisión de Claude entre cada uno.
 4. Perfiles Pesca, Oro y Personalizado.
 5. Configuración en JSON.
 6. Protecciones de seguridad y funcionamiento sin foco.
+7. Reaparición tras morir y `/back`.
+8. Maniobras anti-AFK.
 
 ## Comandos (Windows)
 
