@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
 
 public final class AfkScreen extends Screen {
     private final ConfigStore store;
@@ -82,6 +83,13 @@ public final class AfkScreen extends Screen {
             case EXTRA -> {
                 toggle("Saltar", settings.jumpEnabled, value -> settings.jumpEnabled = value);
                 seconds("Saltar cada (s)", settings.jumpIntervalTicks, value -> settings.jumpIntervalTicks = value);
+                toggle("Maniobras anti-AFK", config.antiAfkEnabled, value -> config.antiAfkEnabled = value);
+                decimal("Maniobras mínimo (s)", config.antiAfkMinTicks / 20.0,
+                        () -> 1.0, () -> config.antiAfkMaxTicks / 20.0,
+                        value -> config.antiAfkMinTicks = (int) Math.round(value * 20.0));
+                decimal("Maniobras máximo (s)", config.antiAfkMaxTicks / 20.0,
+                        () -> config.antiAfkMinTicks / 20.0, () -> 86400.0,
+                        value -> config.antiAfkMaxTicks = (int) Math.round(value * 20.0));
             }
             case SAFETY -> {
                 toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
@@ -124,6 +132,10 @@ public final class AfkScreen extends Screen {
     }
 
     private void decimal(String label, double initial, double min, double max, Consumer<Double> update) {
+        decimal(label, initial, () -> min, () -> max, update);
+    }
+
+    private void decimal(String label, double initial, DoubleSupplier min, DoubleSupplier max, Consumer<Double> update) {
         int y = nextY();
         numericLabels.add(new NumericLabel(label, y + 6));
         int panelWidth = width - left * 2;
@@ -133,7 +145,7 @@ public final class AfkScreen extends Screen {
         field.setResponder(text -> {
             try {
                 double value = Double.parseDouble(text.replace(',', '.'));
-                boolean valid = Double.isFinite(value) && value >= min && value <= max;
+                boolean valid = Double.isFinite(value) && value >= min.getAsDouble() && value <= max.getAsDouble();
                 field.setTextColor(valid ? 0xFFE0E0E0 : 0xFFFF7777);
                 if (valid) {
                     update.accept(value);

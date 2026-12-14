@@ -36,10 +36,13 @@ public final class BotEngine {
     private final KeyMapping menuFirst;
     private final KeyMapping menuSecond;
     private final Set<KeyMapping> ownedKeys = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final ManeuverEngine maneuver = new ManeuverEngine();
     private State state = State.STOPPED;
     private Profile activeProfile = Profile.MOBS;
     private long elapsedTicks;
     private long movementTicks;
+    private long actionTicks;
+    private long nextActionAt;
     private Vec3 origin;
     private ResourceKey<Level> startingDimension;
     private String stopReason = "";
@@ -191,6 +194,35 @@ public final class BotEngine {
             return;
         }
 
+        if (config.antiAfkEnabled) {
+            if (maneuver.due(elapsedTicks)) {
+                maneuver.start(config.maxDriftBlocks);
+                ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
+                ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
+                AfkBotClient.LOGGER.info("AFK Bot: maniobra anti-AFK iniciada");
+            }
+            if (maneuver.active()) {
+                ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch,
+                        config.maxDriftBlocks);
+                if (input.status() == ManeuverEngine.Status.FAILED) {
+                    stop(client, maneuver.failureReason());
+                    return;
+                }
+                hold(client.options.keyUp, input.forward());
+                hold(client.options.keyDown, input.back());
+                hold(client.options.keyLeft, input.left());
+                hold(client.options.keyRight, input.right());
+                hold(client.options.keyJump, input.jump());
+                hold(client.options.keyShift, input.sneak());
+                hold(client.options.keyUse, false);
+                if (input.status() == ManeuverEngine.Status.DONE) {
+                    maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
+                    AfkBotClient.LOGGER.info("AFK Bot: posición y vista recuperadas; perfil reanudado");
+                }
+                return;
+            }
+        }
+
         boolean jumpNow = updateJump(client, settings);
         if (state != State.RUNNING) {
             return;
@@ -204,12 +236,17 @@ public final class BotEngine {
         hold(client.options.keyJump, jumpNow);
         hold(client.options.keyUse, settings.useEnabled && settings.holdUse);
 
-        if ((elapsedTicks - 1) % settings.actionIntervalTicks == 0) {
+        boolean actionDue = config.antiAfkEnabled ? ++actionTicks >= nextActionAt
+                : (elapsedTicks - 1) % settings.actionIntervalTicks == 0;
+        if (actionDue) {
             if (settings.attackEnabled) {
                 click(client.options.keyAttack);
             }
             if (settings.useEnabled && !settings.holdUse) {
                 click(client.options.keyUse);
+            }
+            if (config.antiAfkEnabled) {
+                nextActionAt = actionTicks + maneuver.jitteredActionInterval(settings.actionIntervalTicks);
             }
         }
     }
@@ -419,6 +456,9 @@ public final class BotEngine {
             changedPauseSetting = true;
         }
         client.options.pauseOnLostFocus = false;
+        if (store.config().antiAfkEnabled) {
+            maneuver.schedule(elapsedTicks, store.config().antiAfkMinTicks, store.config().antiAfkMaxTicks);
+        }
         state = State.RUNNING;
         stopReason = "";
         lastRecoveredTick = clientTicks;
@@ -456,6 +496,12 @@ public final class BotEngine {
         waitingForLevel = false;
         elapsedTicks = 0;
         movementTicks = 0;
+        actionTicks = 0;
+        nextActionAt = 1;
+        maneuver.cancel();
+        if (store.config().antiAfkEnabled) {
+            maneuver.schedule(0, store.config().antiAfkMinTicks, store.config().antiAfkMaxTicks);
+        }
         jumpPhase = JumpPhase.NONE;
         jumpPhaseTicks = 0;
         seenAir = false;
@@ -474,6 +520,7 @@ public final class BotEngine {
     private void pause(Minecraft client, String reason) {
         if (state == State.RUNNING) {
             state = State.PAUSED;
+            maneuver.cancel();
             releaseKeys();
             if (!recoveryArmed) {
                 restorePauseSetting(client);
@@ -485,6 +532,7 @@ public final class BotEngine {
 
     public void stop(Minecraft client, String reason) {
         state = State.STOPPED;
+        maneuver.cancel();
         releaseKeys();
         if (!recoveryArmed) {
             restorePauseSetting(client);
@@ -531,6 +579,7 @@ public final class BotEngine {
         Minecraft client = Minecraft.getInstance();
         String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
         String detail = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
+                : maneuver.active() ? "Maniobra anti-AFK"
                 : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus : "Activo"
                 : recoveryArmed ? "Esperando pantalla de muerte"
                 : state == State.PAUSED ? "Pausado: " + stopReason : "Detenido: " + stopReason;

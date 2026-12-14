@@ -14,6 +14,9 @@ public final class BotConfig {
     public boolean stopOnDrift = true;
     public double maxDriftBlocks = 1.5;
     public boolean respawnAndBack;
+    public boolean antiAfkEnabled;
+    public int antiAfkMinTicks = 800;
+    public int antiAfkMaxTicks = 2400;
 
     public BotConfig() {
         for (Profile profile : Profile.values()) {
