@@ -17,6 +17,7 @@ public final class BotConfig {
     public boolean antiAfkEnabled;
     public int antiAfkMinTicks = 800;
     public int antiAfkMaxTicks = 2400;
+    public boolean showHud = true;
 
     public BotConfig() {
         for (Profile profile : Profile.values()) {

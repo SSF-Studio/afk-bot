@@ -71,7 +71,7 @@ public final class ManeuverEngine {
                         || maxDrift < 1.2 && choice == Action.STEP);
                 actions[index] = choice;
             }
-        } while (Arrays.equals(actions, lastActions));
+        } while (Arrays.equals(actions, lastActions) || !Arrays.asList(actions).contains(Action.LOOK));
         lastActions = actions.clone();
         phase = Phase.SETTLE;
         actionIndex = 0;

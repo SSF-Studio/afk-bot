@@ -90,6 +90,7 @@ public final class AfkScreen extends Screen {
                 decimal("Maniobras máximo (s)", config.antiAfkMaxTicks / 20.0,
                         () -> config.antiAfkMinTicks / 20.0, () -> 86400.0,
                         value -> config.antiAfkMaxTicks = (int) Math.round(value * 20.0));
+                toggle("Mostrar recuadro", config.showHud, value -> config.showHud = value);
             }
             case SAFETY -> {
                 toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);

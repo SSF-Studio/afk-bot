@@ -644,7 +644,7 @@ public final class BotEngine {
     }
 
     public void extractHud(GuiGraphicsExtractor graphics) {
-        if (state == State.STOPPED && stopReason.isEmpty() && !recoveryArmed) {
+        if (!store.config().showHud || state == State.STOPPED && stopReason.isEmpty() && !recoveryArmed) {
             return;
         }
         Minecraft client = Minecraft.getInstance();

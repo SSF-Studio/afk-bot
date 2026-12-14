@@ -40,6 +40,7 @@ public final class ConfigStore {
             config.maxDriftBlocks = decimal(root, "maxDriftBlocks", config.maxDriftBlocks, 0.1, 16.0);
             config.respawnAndBack = bool(root, "respawnAndBack", config.respawnAndBack);
             config.antiAfkEnabled = bool(root, "antiAfkEnabled", config.antiAfkEnabled);
+            config.showHud = bool(root, "showHud", config.showHud);
             int antiAfkMinTicks = ticks(root, "antiAfkMinTicks", config.antiAfkMinTicks);
             int antiAfkMaxTicks = ticks(root, "antiAfkMaxTicks", config.antiAfkMaxTicks);
             if (antiAfkMinTicks >= 20 && antiAfkMinTicks <= antiAfkMaxTicks) {
@@ -78,6 +79,7 @@ public final class ConfigStore {
         config.antiAfkEnabled = defaults.antiAfkEnabled;
         config.antiAfkMinTicks = defaults.antiAfkMinTicks;
         config.antiAfkMaxTicks = defaults.antiAfkMaxTicks;
+        config.showHud = defaults.showHud;
     }
 
     public void save() {
@@ -94,6 +96,7 @@ public final class ConfigStore {
         root.addProperty("antiAfkEnabled", config.antiAfkEnabled);
         root.addProperty("antiAfkMinTicks", config.antiAfkMinTicks);
         root.addProperty("antiAfkMaxTicks", config.antiAfkMaxTicks);
+        root.addProperty("showHud", config.showHud);
         JsonObject profiles = new JsonObject();
         for (Profile profile : Profile.values()) {
             profiles.add(profile.name(), config.profiles.get(profile).toJson());
