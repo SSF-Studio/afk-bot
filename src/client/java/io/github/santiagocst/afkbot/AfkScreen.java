@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntFunction;
 
 public final class AfkScreen extends Screen {
     private final ConfigStore store;
@@ -92,6 +93,13 @@ public final class AfkScreen extends Screen {
                         value -> config.antiAfkMaxTicks = (int) Math.round(value * 20.0));
                 toggle("Mostrar recuadro", config.showHud, value -> config.showHud = value);
             }
+            case FOOD -> {
+                toggle("Comer automáticamente", config.autoEatEnabled, value -> config.autoEatEnabled = value);
+                choice("Ranura de la comida", config.foodSlot, slot -> String.valueOf(slot),
+                        value -> config.foodSlot = value, 1, 2, 3, 4, 5, 6, 7, 8, 9);
+                choice("Comer al bajar a", config.eatAtHunger, points -> points / 2 + " muslos",
+                        value -> config.eatAtHunger = value, 6, 8, 10, 12, 14, 16, 18);
+            }
             case SAFETY -> {
                 toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
                 decimal("Vida mínima (puntos)", config.healthThreshold, 0.5, 20.0,
@@ -122,6 +130,17 @@ public final class AfkScreen extends Screen {
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {
         int panelWidth = width - left * 2;
         addRenderableWidget(CycleButton.onOffBuilder(initial)
+                .create(left, nextY(), panelWidth, 20, Component.literal(label), (button, value) -> {
+                    update.accept(value);
+                    store.save();
+                }));
+    }
+
+    private void choice(String label, int initial, IntFunction<String> text, Consumer<Integer> update,
+                        Integer... values) {
+        int panelWidth = width - left * 2;
+        addRenderableWidget(CycleButton.<Integer>builder(value -> Component.literal(text.apply(value)), initial)
+                .withValues(values)
                 .create(left, nextY(), panelWidth, 20, Component.literal(label), (button, value) -> {
                     update.accept(value);
                     store.save();
@@ -171,7 +190,7 @@ public final class AfkScreen extends Screen {
     private record NumericLabel(String text, int y) { }
 
     private enum Page {
-        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), SAFETY("Seguridad");
+        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), FOOD("Comida"), SAFETY("Seguridad");
 
         private final String label;
 

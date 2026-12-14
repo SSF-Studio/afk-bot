@@ -37,6 +37,7 @@ public final class BotEngine {
     private final KeyMapping menuSecond;
     private final Set<KeyMapping> ownedKeys = Collections.newSetFromMap(new IdentityHashMap<>());
     private final ManeuverEngine maneuver = new ManeuverEngine();
+    private final AutoEater eater = new AutoEater();
     private State state = State.STOPPED;
     private Profile activeProfile = Profile.MOBS;
     private long elapsedTicks;
@@ -196,6 +197,11 @@ public final class BotEngine {
             return;
         }
 
+        if (eater.active()) {
+            runEating(client);
+            return;
+        }
+
         if (config.antiAfkEnabled) {
             if (maneuver.due(elapsedTicks) && client.player.onGround() && !client.player.isPassenger()) {
                 maneuver.start(config.maxDriftBlocks);
@@ -210,7 +216,7 @@ public final class BotEngine {
                     stop(client, maneuver.failureReason());
                     return;
                 }
-                applyManeuverInput(client, input);
+                applyInput(client, input);
                 if (input.status() == ManeuverEngine.Status.DONE) {
                     resetMovementPhase(settings);
                     maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
@@ -218,6 +224,14 @@ public final class BotEngine {
                 }
                 return;
             }
+        }
+
+        if (config.autoEatEnabled && jumpPhase == JumpPhase.NONE
+                && eater.tryStart(client.player, config.foodSlot - 1, config.eatAtHunger)) {
+            ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
+            ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
+            runEating(client);
+            return;
         }
 
         boolean jumpNow = updateJump(client, settings);
@@ -274,7 +288,12 @@ public final class BotEngine {
         }
     }
 
-    private void applyManeuverInput(Minecraft client, ManeuverEngine.Input input) {
+    private void runEating(Minecraft client) {
+        applyInput(client, ManeuverEngine.Input.NONE);
+        hold(client.options.keyUse, eater.tick(client));
+    }
+
+    private void applyInput(Minecraft client, ManeuverEngine.Input input) {
         hold(client.options.keyUp, input.forward());
         hold(client.options.keyDown, input.back());
         hold(client.options.keyLeft, input.left());
@@ -447,7 +466,7 @@ public final class BotEngine {
                 failRecovery(client, maneuver.failureReason());
                 return true;
             }
-            applyManeuverInput(client, input);
+            applyInput(client, input);
             if (input.status() == ManeuverEngine.Status.DONE) {
                 resumeRecovered(client);
             }
@@ -568,6 +587,7 @@ public final class BotEngine {
         actionTicks = 0;
         nextActionAt = 1;
         maneuver.cancel();
+        eater.reset(client.player);
         if (store.config().antiAfkEnabled) {
             maneuver.schedule(0, store.config().antiAfkMinTicks, store.config().antiAfkMaxTicks);
         }
@@ -591,6 +611,7 @@ public final class BotEngine {
         if (state == State.RUNNING) {
             state = State.PAUSED;
             maneuver.cancel();
+            eater.cancel(client.player);
             releaseKeys();
             if (!recoveryArmed) {
                 restorePauseSetting(client);
@@ -603,6 +624,7 @@ public final class BotEngine {
     public void stop(Minecraft client, String reason) {
         state = State.STOPPED;
         maneuver.cancel();
+        eater.cancel(client.player);
         releaseKeys();
         if (!recoveryArmed) {
             restorePauseSetting(client);
@@ -650,7 +672,9 @@ public final class BotEngine {
         Minecraft client = Minecraft.getInstance();
         String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
         String detail = maneuver.active() ? "Maniobra anti-AFK"
-                : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus : "Activo"
+                : eater.active() ? "Comiendo"
+                : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus
+                        : eater.warning().isEmpty() ? "Activo" : eater.warning()
                 : state == State.PAUSED ? "Pausado: " + stopReason : "Detenido: " + stopReason;
         String recoveryLine = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
                 : recoveryArmed && state != State.RUNNING ? "Recuperación: esperando muerte" : null;

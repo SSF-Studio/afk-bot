@@ -9,7 +9,7 @@ gradlew.bat build
 gradlew.bat runClient
 ```
 
-El archivo para instalar queda en `build/libs/afkbot-0.1.1.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
+El archivo para instalar queda en `build/libs/afkbot-0.1.2.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
 
 Dentro de un mundo, pulsa **M + N** en cualquier orden para abrir el menú. Puedes cambiar ambas teclas desde Controles, categoría AFK Bot. Al abrir el menú, el bot se pausa y libera las teclas. El botón **Iniciar** inicia el perfil seleccionado; **Detener** lo para.
 
@@ -20,6 +20,8 @@ Cada perfil guarda sus propios ajustes de acciones, movimiento, saltos y apagado
 Mientras funciona, el mod desactiva temporalmente la pausa al perder foco y la restaura al pausar o detener. Los clics se entregan al `KeyMapping` del juego, por lo que no requieren capturar el ratón. Las acciones se programan en ticks del cliente.
 
 El recuadro de estado de la esquina superior izquierda se puede ocultar en la pestaña Extra con «Mostrar recuadro». Los avisos de detención siguen apareciendo.
+
+«Comer automáticamente» está apagado por defecto. En la pestaña Comida eliges la ranura de la barra rápida donde llevas la comida (de 1 a 9, por defecto la 7) y con cuántos muslos de hambre debe comer. El bot deja de moverse y atacar, cambia a esa ranura, come y vuelve al objeto que tenía. Si la ranura no tiene comida, lo indica en el recuadro y sigue con el perfil.
 
 «Reaparecer y volver» está apagado por defecto. Si lo activas antes de Iniciar, el bot queda preparado para esperar la pantalla de muerte aunque se haya detenido por vida baja. Tras unos segundos solicita reaparecer, espera al mundo y envía `/back` una vez. Solo continúa si la teletransportación lo deja en la dimensión y dentro del desvío permitido; luego camina al punto inicial, recupera la vista y reanuda. Detener manualmente cancela la recuperación. Si abriste el menú y no volviste a pulsar Iniciar, puede reaparecer y volver, pero permanece detenido. Si falla un paso o mueres durante los dos minutos posteriores a una recuperación, permanece detenido.
 

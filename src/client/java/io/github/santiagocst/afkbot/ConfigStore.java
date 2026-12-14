@@ -41,6 +41,15 @@ public final class ConfigStore {
             config.respawnAndBack = bool(root, "respawnAndBack", config.respawnAndBack);
             config.antiAfkEnabled = bool(root, "antiAfkEnabled", config.antiAfkEnabled);
             config.showHud = bool(root, "showHud", config.showHud);
+            config.autoEatEnabled = bool(root, "autoEatEnabled", config.autoEatEnabled);
+            int foodSlot = ticks(root, "foodSlot", config.foodSlot);
+            if (foodSlot <= 9) {
+                config.foodSlot = foodSlot;
+            }
+            int eatAtHunger = ticks(root, "eatAtHunger", config.eatAtHunger);
+            if (eatAtHunger <= 19) {
+                config.eatAtHunger = eatAtHunger;
+            }
             int antiAfkMinTicks = ticks(root, "antiAfkMinTicks", config.antiAfkMinTicks);
             int antiAfkMaxTicks = ticks(root, "antiAfkMaxTicks", config.antiAfkMaxTicks);
             if (antiAfkMinTicks >= 20 && antiAfkMinTicks <= antiAfkMaxTicks) {
@@ -80,6 +89,9 @@ public final class ConfigStore {
         config.antiAfkMinTicks = defaults.antiAfkMinTicks;
         config.antiAfkMaxTicks = defaults.antiAfkMaxTicks;
         config.showHud = defaults.showHud;
+        config.autoEatEnabled = defaults.autoEatEnabled;
+        config.foodSlot = defaults.foodSlot;
+        config.eatAtHunger = defaults.eatAtHunger;
     }
 
     public void save() {
@@ -97,6 +109,9 @@ public final class ConfigStore {
         root.addProperty("antiAfkMinTicks", config.antiAfkMinTicks);
         root.addProperty("antiAfkMaxTicks", config.antiAfkMaxTicks);
         root.addProperty("showHud", config.showHud);
+        root.addProperty("autoEatEnabled", config.autoEatEnabled);
+        root.addProperty("foodSlot", config.foodSlot);
+        root.addProperty("eatAtHunger", config.eatAtHunger);
         JsonObject profiles = new JsonObject();
         for (Profile profile : Profile.values()) {
             profiles.add(profile.name(), config.profiles.get(profile).toJson());

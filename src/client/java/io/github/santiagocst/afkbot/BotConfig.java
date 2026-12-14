@@ -18,6 +18,9 @@ public final class BotConfig {
     public int antiAfkMinTicks = 800;
     public int antiAfkMaxTicks = 2400;
     public boolean showHud = true;
+    public boolean autoEatEnabled;
+    public int foodSlot = 7;
+    public int eatAtHunger = 14;
 
     public BotConfig() {
         for (Profile profile : Profile.values()) {
