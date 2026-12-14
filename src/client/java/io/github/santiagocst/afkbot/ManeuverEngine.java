@@ -83,6 +83,13 @@ public final class ManeuverEngine {
         phase = Phase.IDLE;
     }
 
+    public void startReturnOnly() {
+        phase = Phase.RETURN;
+        returnTicks = 0;
+        stableTicks = 0;
+        failureReason = "";
+    }
+
     public Input tick(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch, double maxDrift) {
         Vec3 position = player.position();
         double dx = position.x - origin.x;

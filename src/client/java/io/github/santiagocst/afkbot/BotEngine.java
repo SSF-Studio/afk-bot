@@ -197,8 +197,7 @@ public final class BotEngine {
         }
 
         if (config.antiAfkEnabled) {
-            if (maneuver.due(elapsedTicks) && client.player.onGround() && !client.player.isPassenger()
-                    && !client.player.isInWater() && !client.player.isInLava()) {
+            if (maneuver.due(elapsedTicks) && client.player.onGround() && !client.player.isPassenger()) {
                 maneuver.start(config.maxDriftBlocks);
                 ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
                 ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
@@ -211,13 +210,7 @@ public final class BotEngine {
                     stop(client, maneuver.failureReason());
                     return;
                 }
-                hold(client.options.keyUp, input.forward());
-                hold(client.options.keyDown, input.back());
-                hold(client.options.keyLeft, input.left());
-                hold(client.options.keyRight, input.right());
-                hold(client.options.keyJump, input.jump());
-                hold(client.options.keyShift, input.sneak());
-                hold(client.options.keyUse, false);
+                applyManeuverInput(client, input);
                 if (input.status() == ManeuverEngine.Status.DONE) {
                     resetMovementPhase(settings);
                     maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
@@ -272,10 +265,23 @@ public final class BotEngine {
         seenAir = false;
         if (settings.movementEnabled && settings.movementPattern == MovementPattern.SQUARE) {
             long period = Math.max(settings.movementIntervalTicks, 4L * settings.stepTicks);
-            movementTicks = movementTicks / period * period + 4L * settings.stepTicks;
+            long phase = movementTicks % period;
+            if (phase > 0 && phase < 4L * settings.stepTicks) {
+                movementTicks += 4L * settings.stepTicks - phase;
+            }
         } else {
             movementTicks = 0;
         }
+    }
+
+    private void applyManeuverInput(Minecraft client, ManeuverEngine.Input input) {
+        hold(client.options.keyUp, input.forward());
+        hold(client.options.keyDown, input.back());
+        hold(client.options.keyLeft, input.left());
+        hold(client.options.keyRight, input.right());
+        hold(client.options.keyJump, input.jump());
+        hold(client.options.keyShift, input.sneak());
+        hold(client.options.keyUse, false);
     }
 
     private static boolean physicalDown(KeyMapping mapping) {
@@ -427,6 +433,26 @@ public final class BotEngine {
             }
             return true;
         }
+        if (recoveryPhase == RecoveryPhase.RETURN_TO_ORIGIN) {
+            if (client.player == null || client.level == null || client.player.isDeadOrDying()
+                    || !client.level.dimension().equals(startingDimension)
+                    || client.gui.screen() != null || client.gui.overlay() != null
+                    || !client.getConnection().hasClientLoaded()) {
+                failRecovery(client, "No pudo volver al punto guardado");
+                return true;
+            }
+            ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch,
+                    store.config().maxDriftBlocks);
+            if (input.status() == ManeuverEngine.Status.FAILED) {
+                failRecovery(client, maneuver.failureReason());
+                return true;
+            }
+            applyManeuverInput(client, input);
+            if (input.status() == ManeuverEngine.Status.DONE) {
+                resumeRecovered(client);
+            }
+            return true;
+        }
         if (++recoveryTicks > BACK_TIMEOUT_TICKS) {
             failRecovery(client, "/back no devolvió al punto guardado");
             return true;
@@ -446,10 +472,16 @@ public final class BotEngine {
         if (backTeleportSeen && client.player != null && client.level != null
                 && client.gui.screen() == null && client.gui.overlay() == null
                 && client.getConnection().hasClientLoaded()) {
-            if (++arrivalTicks >= 5 && client.level.dimension().equals(startingDimension)
-                    && client.player.position().distanceToSqr(origin)
-                    < store.config().maxDriftBlocks * store.config().maxDriftBlocks) {
-                resumeRecovered(client);
+            if (++arrivalTicks >= 5) {
+                if (!client.level.dimension().equals(startingDimension)
+                        || client.player.position().distanceToSqr(origin)
+                        >= store.config().maxDriftBlocks * store.config().maxDriftBlocks) {
+                    failRecovery(client, "/back llegó fuera del límite guardado");
+                    return true;
+                }
+                maneuver.startReturnOnly();
+                recoveryPhase = RecoveryPhase.RETURN_TO_ORIGIN;
+                recoveryStep("/back llegó; regresando al punto inicial");
             }
         } else {
             arrivalTicks = 0;
@@ -500,6 +532,9 @@ public final class BotEngine {
 
     public void openMenu(Minecraft client) {
         resumeAfterRecovery = false;
+        if (recoveryPhase != RecoveryPhase.IDLE) {
+            failRecovery(client, "Recuperación cancelada al abrir el menú");
+        }
         if (state == State.RUNNING) {
             pause(client);
         } else {
@@ -641,5 +676,5 @@ public final class BotEngine {
 
     private enum JumpPhase { NONE, SETTLE, AIR }
 
-    private enum RecoveryPhase { IDLE, DEATH_DELAY, RESPAWN_WAIT, BACK_WAIT }
+    private enum RecoveryPhase { IDLE, DEATH_DELAY, RESPAWN_WAIT, BACK_WAIT, RETURN_TO_ORIGIN }
 }
