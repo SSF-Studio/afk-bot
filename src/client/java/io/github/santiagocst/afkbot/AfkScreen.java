@@ -91,6 +91,7 @@ public final class AfkScreen extends Screen {
                 toggle("Detener al desconectar", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
                 toggle("Cambio de dimensión", config.stopOnDimensionChange, value -> config.stopOnDimensionChange = value);
                 toggle("Desvío de posición", config.stopOnDrift, value -> config.stopOnDrift = value);
+                toggle("Reaparecer y volver", config.respawnAndBack, value -> config.respawnAndBack = value);
             }
         }
 
@@ -101,12 +102,12 @@ public final class AfkScreen extends Screen {
                 minecraft.gui.setScreen(null);
             }
         }).bounds(left, footerY, (panelWidth - 4) / 2, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Detener"), button -> engine.stop(minecraft, "Detenido manualmente"))
+        addRenderableWidget(Button.builder(Component.literal("Detener"), button -> engine.stopManually(minecraft))
                 .bounds(left + (panelWidth - 4) / 2 + 4, footerY, (panelWidth - 4) / 2, 20).build());
     }
 
     private int nextY() {
-        return 79 + row++ * 21;
+        return page == Page.SAFETY ? 75 + row++ * 20 : 79 + row++ * 21;
     }
 
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {

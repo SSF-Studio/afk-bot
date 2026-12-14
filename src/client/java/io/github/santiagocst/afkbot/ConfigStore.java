@@ -38,6 +38,7 @@ public final class ConfigStore {
             config.stopOnDimensionChange = bool(root, "stopOnDimensionChange", config.stopOnDimensionChange);
             config.stopOnDrift = bool(root, "stopOnDrift", config.stopOnDrift);
             config.maxDriftBlocks = decimal(root, "maxDriftBlocks", config.maxDriftBlocks, 0.1, 16.0);
+            config.respawnAndBack = bool(root, "respawnAndBack", config.respawnAndBack);
             JsonElement profiles = root.get("profiles");
             if (profiles != null && profiles.isJsonObject()) {
                 JsonObject profileJson = profiles.getAsJsonObject();
@@ -66,6 +67,7 @@ public final class ConfigStore {
         config.stopOnDimensionChange = defaults.stopOnDimensionChange;
         config.stopOnDrift = defaults.stopOnDrift;
         config.maxDriftBlocks = defaults.maxDriftBlocks;
+        config.respawnAndBack = defaults.respawnAndBack;
     }
 
     public void save() {
@@ -78,6 +80,7 @@ public final class ConfigStore {
         root.addProperty("stopOnDimensionChange", config.stopOnDimensionChange);
         root.addProperty("stopOnDrift", config.stopOnDrift);
         root.addProperty("maxDriftBlocks", config.maxDriftBlocks);
+        root.addProperty("respawnAndBack", config.respawnAndBack);
         JsonObject profiles = new JsonObject();
         for (Profile profile : Profile.values()) {
             profiles.add(profile.name(), config.profiles.get(profile).toJson());

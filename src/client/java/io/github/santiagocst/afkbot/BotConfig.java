@@ -13,6 +13,7 @@ public final class BotConfig {
     public boolean stopOnDimensionChange = true;
     public boolean stopOnDrift = true;
     public double maxDriftBlocks = 1.5;
+    public boolean respawnAndBack;
 
     public BotConfig() {
         for (Profile profile : Profile.values()) {

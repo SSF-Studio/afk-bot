@@ -3,6 +3,7 @@
   "package": "io.github.santiagocst.afkbot.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
+    "ClientPacketListenerRecoveryMixin",
     "KeyMappingAccess",
     "ToggleKeyMappingAccess"
   ],

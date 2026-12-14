@@ -9,7 +9,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.ToggleKeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.DeathScreen;
 import net.minecraft.client.gui.screens.LevelLoadingScreen;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
@@ -22,6 +24,11 @@ import java.util.Set;
 
 public final class BotEngine {
     private static final SystemToast.SystemToastId STOP_TOAST = new SystemToast.SystemToastId(10000L);
+    private static final int RESPAWN_DELAY_TICKS = 60;
+    private static final int RESPAWN_TIMEOUT_TICKS = 300;
+    private static final int BACK_TIMEOUT_TICKS = 400;
+    private static final int RECOVERY_COOLDOWN_TICKS = 2400;
+    private static long playerTeleportCount;
 
     public enum State { STOPPED, RUNNING, PAUSED }
 
@@ -43,6 +50,19 @@ public final class BotEngine {
     private JumpPhase jumpPhase = JumpPhase.NONE;
     private int jumpPhaseTicks;
     private boolean seenAir;
+    private boolean recoveryArmed;
+    private RecoveryPhase recoveryPhase = RecoveryPhase.IDLE;
+    private int recoveryTicks;
+    private int arrivalTicks;
+    private long clientTicks;
+    private long lastRecoveredTick = -1;
+    private long teleportBaseline;
+    private boolean backTeleportSeen;
+    private LocalPlayer respawningPlayer;
+    private float savedYaw;
+    private float savedPitch;
+    private String recoveryStatus = "";
+    private long recoveryNoticeUntil;
 
     public BotEngine(ConfigStore store, KeyMapping menuFirst, KeyMapping menuSecond) {
         this.store = store;
@@ -58,7 +78,12 @@ public final class BotEngine {
         return stopReason;
     }
 
+    public static void recordPlayerTeleport() {
+        playerTeleportCount++;
+    }
+
     public void tick(Minecraft client) {
+        clientTicks++;
         boolean bothDown = !menuFirst.isUnbound() && !menuSecond.isUnbound()
                 && !menuFirst.same(menuSecond) && menuFirst.isDown() && menuSecond.isDown();
         if (!physicalDown(menuFirst) || !physicalDown(menuSecond)) {
@@ -67,6 +92,24 @@ public final class BotEngine {
         if (bothDown && !comboLatched && client.gui.screen() == null) {
             comboLatched = true;
             openMenu(client);
+            return;
+        }
+        if (recoveryArmed && !store.config().respawnAndBack) {
+            recoveryArmed = false;
+            recoveryPhase = RecoveryPhase.IDLE;
+            recoveryStatus = "";
+            if (state != State.RUNNING) {
+                restorePauseSetting(client);
+            }
+            AfkBotClient.LOGGER.info("Recuperación desactivada");
+        }
+        try {
+            if (recoveryArmed && recoveryTick(client)) {
+                return;
+            }
+        } catch (RuntimeException exception) {
+            AfkBotClient.LOGGER.error("Falló la recuperación", exception);
+            failRecovery(client, "Error durante la recuperación");
             return;
         }
         if (state != State.RUNNING) {
@@ -263,6 +306,126 @@ public final class BotEngine {
         access.afkbot$setClickCount(access.afkbot$getClickCount() + 1);
     }
 
+    private boolean recoveryTick(Minecraft client) {
+        if (client.getConnection() == null) {
+            failRecovery(client, "Desconexión durante la recuperación");
+            return true;
+        }
+        if (recoveryPhase == RecoveryPhase.IDLE) {
+            if (lastRecoveredTick >= 0 && clientTicks - lastRecoveredTick < RECOVERY_COOLDOWN_TICKS
+                    && client.player != null && client.player.isDeadOrDying()) {
+                failRecovery(client, "Nueva muerte antes de dos minutos");
+                return true;
+            }
+            if (!(client.gui.screen() instanceof DeathScreen)) {
+                if (state != State.RUNNING && recoveryStatus.isEmpty()) {
+                    recoveryStep("Esperando pantalla de muerte");
+                }
+                return false;
+            }
+            if (lastRecoveredTick >= 0 && clientTicks - lastRecoveredTick < RECOVERY_COOLDOWN_TICKS) {
+                failRecovery(client, "Nueva muerte antes de dos minutos");
+                return true;
+            }
+            stop(client, "El jugador murió");
+            recoveryPhase = RecoveryPhase.DEATH_DELAY;
+            recoveryTicks = 0;
+            recoveryStep("Pantalla de muerte; esperando antes de reaparecer");
+            return true;
+        }
+        if (recoveryPhase == RecoveryPhase.DEATH_DELAY) {
+            if (!(client.gui.screen() instanceof DeathScreen) || client.player == null) {
+                failRecovery(client, "La pantalla de muerte desapareció");
+                return true;
+            }
+            if (++recoveryTicks >= RESPAWN_DELAY_TICKS) {
+                respawningPlayer = client.player;
+                respawningPlayer.respawn();
+                recoveryPhase = RecoveryPhase.RESPAWN_WAIT;
+                recoveryTicks = 0;
+                recoveryStep("Reaparición solicitada; esperando el mundo");
+            }
+            return true;
+        }
+        if (recoveryPhase == RecoveryPhase.RESPAWN_WAIT) {
+            if (++recoveryTicks > RESPAWN_TIMEOUT_TICKS) {
+                failRecovery(client, "No se completó la reaparición");
+                return true;
+            }
+            if (client.player != null && client.player != respawningPlayer
+                    && !client.player.isDeadOrDying() && client.level != null
+                    && client.gui.screen() == null && client.gui.overlay() == null
+                    && client.getConnection().hasClientLoaded()) {
+                teleportBaseline = playerTeleportCount;
+                backTeleportSeen = false;
+                arrivalTicks = 0;
+                client.getConnection().sendCommand("back");
+                recoveryPhase = RecoveryPhase.BACK_WAIT;
+                recoveryTicks = 0;
+                recoveryStep("/back enviado una vez; esperando llegada");
+            }
+            return true;
+        }
+        if (++recoveryTicks > BACK_TIMEOUT_TICKS) {
+            failRecovery(client, "/back no devolvió al punto guardado");
+            return true;
+        }
+        if (client.player != null && client.player.isDeadOrDying()) {
+            failRecovery(client, "Nueva muerte durante /back");
+            return true;
+        }
+        if (playerTeleportCount > teleportBaseline) {
+            teleportBaseline = playerTeleportCount;
+            arrivalTicks = 0;
+            if (!backTeleportSeen) {
+                backTeleportSeen = true;
+                recoveryStep("Llegada de /back; comprobando posición");
+            }
+        }
+        if (backTeleportSeen && client.player != null && client.level != null
+                && client.gui.screen() == null && client.gui.overlay() == null
+                && client.getConnection().hasClientLoaded()) {
+            if (++arrivalTicks >= 5 && client.level.dimension().equals(startingDimension)
+                    && client.player.position().distanceToSqr(origin)
+                    < store.config().maxDriftBlocks * store.config().maxDriftBlocks) {
+                resumeRecovered(client);
+            }
+        } else {
+            arrivalTicks = 0;
+        }
+        return true;
+    }
+
+    private void recoveryStep(String status) {
+        recoveryStatus = status;
+        AfkBotClient.LOGGER.info("AFK Bot: {}", status);
+    }
+
+    private void failRecovery(Minecraft client, String reason) {
+        recoveryArmed = false;
+        recoveryPhase = RecoveryPhase.IDLE;
+        respawningPlayer = null;
+        recoveryStatus = "";
+        recoveryNoticeUntil = 0;
+        stop(client, reason);
+    }
+
+    private void resumeRecovered(Minecraft client) {
+        client.player.absSnapRotationTo(savedYaw, savedPitch);
+        recoveryPhase = RecoveryPhase.IDLE;
+        respawningPlayer = null;
+        if (!changedPauseSetting) {
+            savedPauseOnLostFocus = client.options.pauseOnLostFocus;
+            changedPauseSetting = true;
+        }
+        client.options.pauseOnLostFocus = false;
+        state = State.RUNNING;
+        stopReason = "";
+        lastRecoveredTick = clientTicks;
+        recoveryNoticeUntil = clientTicks + 100;
+        recoveryStep("Vista recuperada; perfil reanudado");
+    }
+
     public void openMenu(Minecraft client) {
         if (state == State.RUNNING) {
             pause(client);
@@ -282,6 +445,14 @@ public final class BotEngine {
         activeProfile = store.config().selectedProfile;
         origin = client.player.position();
         startingDimension = client.level.dimension();
+        savedYaw = client.player.getYRot();
+        savedPitch = client.player.getXRot();
+        recoveryArmed = store.config().respawnAndBack;
+        recoveryPhase = RecoveryPhase.IDLE;
+        recoveryStatus = "";
+        recoveryNoticeUntil = 0;
+        lastRecoveredTick = -1;
+        respawningPlayer = null;
         waitingForLevel = false;
         elapsedTicks = 0;
         movementTicks = 0;
@@ -304,7 +475,9 @@ public final class BotEngine {
         if (state == State.RUNNING) {
             state = State.PAUSED;
             releaseKeys();
-            restorePauseSetting(client);
+            if (!recoveryArmed) {
+                restorePauseSetting(client);
+            }
             stopReason = reason;
             AfkBotClient.LOGGER.info("AFK Bot pausado: {}", reason);
         }
@@ -313,11 +486,22 @@ public final class BotEngine {
     public void stop(Minecraft client, String reason) {
         state = State.STOPPED;
         releaseKeys();
-        restorePauseSetting(client);
+        if (!recoveryArmed) {
+            restorePauseSetting(client);
+        }
         stopReason = reason;
         AfkBotClient.LOGGER.warn("AFK Bot detenido: {}", reason);
         SystemToast.addOrUpdate(client.gui.toastManager(), STOP_TOAST,
                 Component.literal("AFK Bot detenido"), Component.literal(reason));
+    }
+
+    public void stopManually(Minecraft client) {
+        recoveryArmed = false;
+        recoveryPhase = RecoveryPhase.IDLE;
+        respawningPlayer = null;
+        recoveryStatus = "";
+        recoveryNoticeUntil = 0;
+        stop(client, "Detenido manualmente");
     }
 
     private void releaseKeys() {
@@ -346,7 +530,9 @@ public final class BotEngine {
         }
         Minecraft client = Minecraft.getInstance();
         String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
-        String detail = state == State.RUNNING ? "Activo"
+        String detail = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
+                : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus : "Activo"
+                : recoveryArmed ? "Esperando pantalla de muerte"
                 : state == State.PAUSED ? "Pausado: " + stopReason : "Detenido: " + stopReason;
         int width = Math.max(client.font.width(line), client.font.width(detail)) + 12;
         graphics.fill(5, 5, width + 5, 31, 0xA0000000);
@@ -362,4 +548,6 @@ public final class BotEngine {
     private enum Movement { NONE, LEFT, RIGHT, FORWARD, BACK }
 
     private enum JumpPhase { NONE, SETTLE, AIR }
+
+    private enum RecoveryPhase { IDLE, DEATH_DELAY, RESPAWN_WAIT, BACK_WAIT }
 }
