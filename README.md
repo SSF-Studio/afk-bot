@@ -15,6 +15,6 @@ Dentro de un mundo, pulsa **M + N** en cualquier orden para abrir el menú. Pued
 
 El mod usa las asignaciones de movimiento, ataque, uso, agacharse y salto de Minecraft. Si la tecla derecha está asignada a **X**, el bot usará **X**; no hace falta cambiarla en el mod.
 
-Cada perfil guarda sus propios ajustes de acciones, movimiento, saltos y apagado. Las protecciones de vida, durabilidad, desconexión, dimensión y desvío están activadas por defecto. La configuración se guarda en `config/afkbot.json`; un JSON dañado se reemplaza en memoria por valores seguros y se informa en el log.
+Cada perfil guarda sus propios ajustes de acciones, movimiento, saltos y apagado. Las protecciones de vida, durabilidad, desconexión, dimensión y desvío están activadas por defecto. Si desactivas «Detener al desconectar», el bot se pausa y debes iniciarlo de nuevo manualmente después de reconectar. La configuración se guarda en `config/afkbot.json`; un JSON dañado se reemplaza en memoria por valores seguros y se informa en el log.
 
 Mientras funciona, el mod desactiva temporalmente la pausa al perder foco y la restaura al pausar o detener. Los clics se entregan al `KeyMapping` del juego, por lo que no requieren capturar el ratón. Las acciones se programan en ticks del cliente.

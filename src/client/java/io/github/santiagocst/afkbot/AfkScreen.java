@@ -74,7 +74,7 @@ public final class AfkScreen extends Screen {
                             store.save();
                         }));
                 seconds("Duración del paso (s)", settings.stepTicks, value -> settings.stepTicks = value);
-                seconds("Repetir cada (s)", settings.movementIntervalTicks, value -> settings.movementIntervalTicks = value);
+                seconds("Cuadrado cada (s)", settings.movementIntervalTicks, value -> settings.movementIntervalTicks = value);
                 toggle("Agacharse al mover", settings.sneakWhileMoving, value -> settings.sneakWhileMoving = value);
                 decimal("Desvío máximo (bloques)", config.maxDriftBlocks, 0.1, 16.0,
                         value -> config.maxDriftBlocks = value);
@@ -88,7 +88,7 @@ public final class AfkScreen extends Screen {
                 decimal("Vida mínima (puntos)", config.healthThreshold, 0.5, 20.0,
                         value -> config.healthThreshold = value);
                 toggle("Durabilidad baja", config.stopOnLowDurability, value -> config.stopOnLowDurability = value);
-                toggle("Desconexión", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
+                toggle("Detener al desconectar", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
                 toggle("Cambio de dimensión", config.stopOnDimensionChange, value -> config.stopOnDimensionChange = value);
                 toggle("Desvío de posición", config.stopOnDrift, value -> config.stopOnDrift = value);
             }

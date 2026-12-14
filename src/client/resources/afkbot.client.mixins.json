@@ -3,7 +3,8 @@
   "package": "io.github.santiagocst.afkbot.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "KeyMappingAccess"
+    "KeyMappingAccess",
+    "ToggleKeyMappingAccess"
   ],
   "injectors": {
     "defaultRequire": 1

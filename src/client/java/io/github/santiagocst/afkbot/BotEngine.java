@@ -2,11 +2,14 @@ package io.github.santiagocst.afkbot;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import io.github.santiagocst.afkbot.mixin.KeyMappingAccess;
+import io.github.santiagocst.afkbot.mixin.ToggleKeyMappingAccess;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.ToggleKeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.toasts.SystemToast;
+import net.minecraft.client.gui.screens.LevelLoadingScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.ItemStack;
@@ -29,12 +32,17 @@ public final class BotEngine {
     private State state = State.STOPPED;
     private Profile activeProfile = Profile.MOBS;
     private long elapsedTicks;
+    private long movementTicks;
     private Vec3 origin;
     private ResourceKey<Level> startingDimension;
     private String stopReason = "";
     private boolean comboLatched;
     private boolean savedPauseOnLostFocus;
     private boolean changedPauseSetting;
+    private boolean waitingForLevel;
+    private JumpPhase jumpPhase = JumpPhase.NONE;
+    private int jumpPhaseTicks;
+    private boolean seenAir;
 
     public BotEngine(ConfigStore store, KeyMapping menuFirst, KeyMapping menuSecond) {
         this.store = store;
@@ -74,7 +82,7 @@ public final class BotEngine {
 
     private void runTick(Minecraft client) {
         BotConfig config = store.config();
-        if (client.player == null || client.level == null || client.getConnection() == null || client.gameMode == null) {
+        if (client.getConnection() == null) {
             if (config.stopOnDisconnect) {
                 stop(client, "Desconexión del servidor");
             } else {
@@ -82,12 +90,35 @@ public final class BotEngine {
             }
             return;
         }
-        if (client.gui.screen() != null || client.gui.overlay() != null) {
-            stop(client, "Otra pantalla abierta");
+        if (client.player != null && client.player.isDeadOrDying()) {
+            stop(client, "El jugador murió");
             return;
         }
-        if (client.player.isDeadOrDying()) {
-            stop(client, "El jugador murió");
+        if (client.level != null && !client.level.dimension().equals(startingDimension)
+                && config.stopOnDimensionChange) {
+            stop(client, "Cambio de dimensión");
+            return;
+        }
+        if (client.gui.screen() instanceof LevelLoadingScreen) {
+            if (!waitingForLevel) {
+                releaseKeys();
+                waitingForLevel = true;
+            }
+            return;
+        }
+        if (client.player == null || client.level == null || client.gameMode == null) {
+            stop(client, "Desconexión del servidor");
+            return;
+        }
+        if (waitingForLevel) {
+            waitingForLevel = false;
+            if (!client.level.dimension().equals(startingDimension)) {
+                startingDimension = client.level.dimension();
+                origin = client.player.position();
+            }
+        }
+        if (client.gui.screen() != null || client.gui.overlay() != null) {
+            stop(client, "Otra pantalla abierta");
             return;
         }
 
@@ -101,11 +132,12 @@ public final class BotEngine {
             stop(client, "Herramienta o caña por romperse");
             return;
         }
-        if (config.stopOnDimensionChange && !client.level.dimension().equals(startingDimension)) {
-            stop(client, "Cambio de dimensión");
-            return;
-        }
-        if (config.stopOnDrift && driftSquared(client.player.position()) > config.maxDriftBlocks * config.maxDriftBlocks) {
+        Vec3 position = client.player.position();
+        double dy = position.y - origin.y;
+        boolean outOfHeight = dy < -config.maxDriftBlocks || dy > config.maxDriftBlocks
+                && (client.player.onGround() || client.player.isInWater() || client.player.isInLava());
+        if (config.stopOnDrift && (horizontalDriftSquared(position) > config.maxDriftBlocks * config.maxDriftBlocks
+                || outOfHeight)) {
             stop(client, "Posición fuera del límite");
             return;
         }
@@ -116,13 +148,17 @@ public final class BotEngine {
             return;
         }
 
-        Movement movement = movementAt(settings);
+        boolean jumpNow = updateJump(client, settings);
+        if (state != State.RUNNING) {
+            return;
+        }
+        Movement movement = jumpPhase == JumpPhase.NONE ? movementAt(settings, movementTicks++) : Movement.NONE;
         hold(client.options.keyLeft, movement == Movement.LEFT);
         hold(client.options.keyRight, movement == Movement.RIGHT);
         hold(client.options.keyUp, movement == Movement.FORWARD);
         hold(client.options.keyDown, movement == Movement.BACK);
         hold(client.options.keyShift, settings.sneakWhileMoving && movement != Movement.NONE);
-        hold(client.options.keyJump, settings.jumpEnabled && elapsedTicks % settings.jumpIntervalTicks == 0);
+        hold(client.options.keyJump, jumpNow);
         hold(client.options.keyUse, settings.useEnabled && settings.holdUse);
 
         if ((elapsedTicks - 1) % settings.actionIntervalTicks == 0) {
@@ -136,11 +172,14 @@ public final class BotEngine {
     }
 
     private static boolean aboutToBreak(ItemStack stack) {
-        return !stack.isEmpty() && stack.nextDamageWillBreak();
+        return !stack.isEmpty() && stack.isDamageableItem()
+                && stack.getMaxDamage() - stack.getDamageValue() <= 5;
     }
 
-    private double driftSquared(Vec3 position) {
-        return position.distanceToSqr(origin);
+    private double horizontalDriftSquared(Vec3 position) {
+        double dx = position.x - origin.x;
+        double dz = position.z - origin.z;
+        return dx * dx + dz * dz;
     }
 
     private static boolean physicalDown(KeyMapping mapping) {
@@ -152,18 +191,52 @@ public final class BotEngine {
                 ? InputConstants.isKeyDown(key.getValue()) : mapping.isDown();
     }
 
-    private Movement movementAt(ProfileSettings settings) {
+    private boolean updateJump(Minecraft client, ProfileSettings settings) {
+        if (!settings.jumpEnabled) {
+            jumpPhase = JumpPhase.NONE;
+            return false;
+        }
+        if (jumpPhase == JumpPhase.NONE && elapsedTicks % settings.jumpIntervalTicks == 0) {
+            jumpPhase = JumpPhase.SETTLE;
+            jumpPhaseTicks = 0;
+        }
+        if (jumpPhase == JumpPhase.SETTLE) {
+            jumpPhaseTicks++;
+            if (jumpPhaseTicks >= 10 && client.player.onGround()) {
+                jumpPhase = JumpPhase.AIR;
+                jumpPhaseTicks = 0;
+                seenAir = false;
+                return true;
+            }
+        } else if (jumpPhase == JumpPhase.AIR) {
+            jumpPhaseTicks++;
+            seenAir |= !client.player.onGround();
+            if (client.player.onGround() && (seenAir || jumpPhaseTicks >= 3)) {
+                jumpPhase = JumpPhase.NONE;
+            }
+        }
+        if (jumpPhase != JumpPhase.NONE && jumpPhaseTicks >= 80) {
+            stop(client, "Salto no terminó");
+        }
+        return false;
+    }
+
+    private Movement movementAt(ProfileSettings settings, long tick) {
         if (!settings.movementEnabled) {
             return Movement.NONE;
         }
-        long tick = elapsedTicks - 1;
         return switch (settings.movementPattern) {
             case NONE -> Movement.NONE;
-            case STRAFE -> (tick / settings.stepTicks) % 2 == 0 ? Movement.LEFT : Movement.RIGHT;
-            case FORWARD_BACK -> (tick / settings.stepTicks) % 2 == 0 ? Movement.FORWARD : Movement.BACK;
+            case STRAFE -> ((tick + settings.stepTicks / 2) / settings.stepTicks) % 2 == 0
+                    ? Movement.LEFT : Movement.RIGHT;
+            case FORWARD_BACK -> ((tick + settings.stepTicks / 2) / settings.stepTicks) % 2 == 0
+                    ? Movement.FORWARD : Movement.BACK;
             case SQUARE -> {
                 long period = Math.max(settings.movementIntervalTicks, 4L * settings.stepTicks);
                 long phase = tick % period / settings.stepTicks;
+                if (phase < 4 && tick / period % 2 == 1) {
+                    phase = (phase + 2) % 4;
+                }
                 yield switch ((int) phase) {
                     case 0 -> Movement.FORWARD;
                     case 1 -> Movement.RIGHT;
@@ -209,7 +282,12 @@ public final class BotEngine {
         activeProfile = store.config().selectedProfile;
         origin = client.player.position();
         startingDimension = client.level.dimension();
+        waitingForLevel = false;
         elapsedTicks = 0;
+        movementTicks = 0;
+        jumpPhase = JumpPhase.NONE;
+        jumpPhaseTicks = 0;
+        seenAir = false;
         stopReason = "";
         savedPauseOnLostFocus = client.options.pauseOnLostFocus;
         changedPauseSetting = true;
@@ -246,8 +324,13 @@ public final class BotEngine {
         for (KeyMapping mapping : ownedKeys) {
             ((KeyMappingAccess) mapping).afkbot$setDownDirect(false);
         }
-        ownedKeys.clear();
         KeyMapping.releaseAll();
+        for (KeyMapping mapping : ownedKeys) {
+            if (mapping instanceof ToggleKeyMapping) {
+                ((ToggleKeyMappingAccess) mapping).afkbot$setRestoreOnScreenClose(false);
+            }
+        }
+        ownedKeys.clear();
     }
 
     private void restorePauseSetting(Minecraft client) {
@@ -277,4 +360,6 @@ public final class BotEngine {
     }
 
     private enum Movement { NONE, LEFT, RIGHT, FORWARD, BACK }
+
+    private enum JumpPhase { NONE, SETTLE, AIR }
 }
