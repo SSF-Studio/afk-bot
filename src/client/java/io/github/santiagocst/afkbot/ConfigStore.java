@@ -40,6 +40,11 @@ public final class ConfigStore {
             config.maxDriftBlocks = decimal(root, "maxDriftBlocks", config.maxDriftBlocks, 0.1, 16.0);
             config.respawnAndBack = bool(root, "respawnAndBack", config.respawnAndBack);
             config.antiAfkEnabled = bool(root, "antiAfkEnabled", config.antiAfkEnabled);
+            config.antiAfkCamera = bool(root, "antiAfkCamera", config.antiAfkCamera);
+            config.antiAfkMovement = bool(root, "antiAfkMovement", config.antiAfkMovement);
+            config.antiAfkJump = bool(root, "antiAfkJump", config.antiAfkJump);
+            config.antiAfkSneak = bool(root, "antiAfkSneak", config.antiAfkSneak);
+            config.autoMendEnabled = bool(root, "autoMendEnabled", config.autoMendEnabled);
             config.showHud = bool(root, "showHud", config.showHud);
             config.autoEatEnabled = bool(root, "autoEatEnabled", config.autoEatEnabled);
             int foodSlot = ticks(root, "foodSlot", config.foodSlot);
@@ -86,6 +91,11 @@ public final class ConfigStore {
         config.maxDriftBlocks = defaults.maxDriftBlocks;
         config.respawnAndBack = defaults.respawnAndBack;
         config.antiAfkEnabled = defaults.antiAfkEnabled;
+        config.antiAfkCamera = defaults.antiAfkCamera;
+        config.antiAfkMovement = defaults.antiAfkMovement;
+        config.antiAfkJump = defaults.antiAfkJump;
+        config.antiAfkSneak = defaults.antiAfkSneak;
+        config.autoMendEnabled = defaults.autoMendEnabled;
         config.antiAfkMinTicks = defaults.antiAfkMinTicks;
         config.antiAfkMaxTicks = defaults.antiAfkMaxTicks;
         config.showHud = defaults.showHud;
@@ -106,6 +116,11 @@ public final class ConfigStore {
         root.addProperty("maxDriftBlocks", config.maxDriftBlocks);
         root.addProperty("respawnAndBack", config.respawnAndBack);
         root.addProperty("antiAfkEnabled", config.antiAfkEnabled);
+        root.addProperty("antiAfkCamera", config.antiAfkCamera);
+        root.addProperty("antiAfkMovement", config.antiAfkMovement);
+        root.addProperty("antiAfkJump", config.antiAfkJump);
+        root.addProperty("antiAfkSneak", config.antiAfkSneak);
+        root.addProperty("autoMendEnabled", config.autoMendEnabled);
         root.addProperty("antiAfkMinTicks", config.antiAfkMinTicks);
         root.addProperty("antiAfkMaxTicks", config.antiAfkMaxTicks);
         root.addProperty("showHud", config.showHud);

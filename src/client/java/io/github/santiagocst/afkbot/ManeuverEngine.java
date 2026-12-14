@@ -3,7 +3,9 @@ package io.github.santiagocst.afkbot;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
 
 public final class ManeuverEngine {
@@ -36,6 +38,8 @@ public final class ManeuverEngine {
     private float lookDeltaPitch;
     private Input stepInput = Input.NONE;
     private long nextAt;
+    private boolean moveCamera;
+    private boolean moveCharacter;
     private String failureReason = "";
 
     public boolean active() {
@@ -60,18 +64,46 @@ public final class ManeuverEngine {
         return Math.max(1, (int) Math.round(baseTicks * (0.8 + random.nextDouble() * 0.4)));
     }
 
-    public void start(double maxDrift) {
+    public static boolean hasActions(BotConfig config) {
+        return !availableActions(config).isEmpty();
+    }
+
+    public static boolean needsGround(BotConfig config) {
+        return config.antiAfkMovement || config.antiAfkJump || config.antiAfkSneak;
+    }
+
+    private static List<Action> availableActions(BotConfig config) {
+        List<Action> available = new ArrayList<>();
+        if (config.antiAfkCamera) {
+            available.add(Action.LOOK);
+        }
+        if (config.antiAfkMovement && config.maxDriftBlocks >= 1.2) {
+            available.add(Action.STEP);
+        }
+        if (config.antiAfkJump) {
+            available.add(Action.JUMP);
+        }
+        if (config.antiAfkSneak) {
+            available.add(Action.SNEAK);
+        }
+        return available;
+    }
+
+    public void start(BotConfig config) {
+        moveCamera = config.antiAfkCamera;
+        moveCharacter = config.antiAfkMovement;
+        List<Action> available = availableActions(config);
+        available.add(Action.IDLE);
         do {
             actions = new Action[random.nextInt(2, 5)];
             for (int index = 0; index < actions.length; index++) {
                 Action choice;
                 do {
-                    choice = Action.values()[random.nextInt(Action.values().length)];
-                } while (index > 0 && choice == actions[index - 1]
-                        || maxDrift < 1.2 && choice == Action.STEP);
+                    choice = available.get(random.nextInt(available.size()));
+                } while (index > 0 && choice == actions[index - 1]);
                 actions[index] = choice;
             }
-        } while (Arrays.equals(actions, lastActions) || !Arrays.asList(actions).contains(Action.LOOK));
+        } while (Arrays.equals(actions, lastActions) || moveCamera && !Arrays.asList(actions).contains(Action.LOOK));
         lastActions = actions.clone();
         phase = Phase.SETTLE;
         actionIndex = 0;
@@ -84,6 +116,8 @@ public final class ManeuverEngine {
     }
 
     public void startReturnOnly() {
+        moveCamera = true;
+        moveCharacter = true;
         phase = Phase.RETURN;
         returnTicks = 0;
         stableTicks = 0;
@@ -109,7 +143,11 @@ public final class ManeuverEngine {
             return Input.NONE;
         }
         if (phase == Phase.ACTIONS) {
-            return tickAction(player, origin, maxDrift);
+            Input input = tickAction(player, origin, maxDrift);
+            if (phase == Phase.RETURN && !moveCharacter) {
+                beginRestore(player, savedYaw, savedPitch);
+            }
+            return input;
         }
         if (phase == Phase.RETURN) {
             return tickReturn(player, origin, savedYaw, savedPitch);
@@ -121,7 +159,7 @@ public final class ManeuverEngine {
             }
             if (++actionTicks >= actionDuration) {
                 player.absSnapRotationTo(savedYaw, savedPitch);
-                if (player.position().distanceToSqr(origin) <= 0.15 * 0.15
+                if (!moveCharacter || player.position().distanceToSqr(origin) <= 0.15 * 0.15
                         && player.getDeltaMovement().horizontalDistanceSqr() <= 0.025 * 0.025) {
                     phase = Phase.IDLE;
                     return Input.DONE;
@@ -134,6 +172,16 @@ public final class ManeuverEngine {
             return Input.NONE;
         }
         return Input.NONE;
+    }
+
+    private void beginRestore(LocalPlayer player, float savedYaw, float savedPitch) {
+        phase = Phase.RESTORE;
+        actionTicks = 0;
+        actionDuration = random.nextInt(12, 25);
+        lookStartYaw = player.getYRot();
+        lookStartPitch = player.getXRot();
+        lookDeltaYaw = (float) Math.IEEEremainder(savedYaw - lookStartYaw, 360.0);
+        lookDeltaPitch = savedPitch - lookStartPitch;
     }
 
     private Input tickAction(LocalPlayer player, Vec3 origin, double maxDrift) {
@@ -236,26 +284,23 @@ public final class ManeuverEngine {
         if (position.distanceToSqr(origin) <= 0.15 * 0.15
                 && velocity.horizontalDistanceSqr() <= 0.025 * 0.025 && player.onGround()) {
             if (++stableTicks >= 3) {
-                phase = Phase.RESTORE;
-                actionTicks = 0;
-                actionDuration = random.nextInt(12, 25);
-                lookStartYaw = player.getYRot();
-                lookStartPitch = player.getXRot();
-                lookDeltaYaw = (float) Math.IEEEremainder(savedYaw - lookStartYaw, 360.0);
-                lookDeltaPitch = savedPitch - lookStartPitch;
-                return Input.NONE;
+                if (!moveCamera) {
+                    phase = Phase.IDLE;
+                    return Input.DONE;
+                }
+                beginRestore(player, savedYaw, savedPitch);
             }
-            return new Input(false, false, false, false, false, true, Status.RUNNING);
+            return Input.NONE;
         } else {
             stableTicks = 0;
         }
-        double targetX = origin.x - position.x - velocity.x * 3.0;
-        double targetZ = origin.z - position.z - velocity.z * 3.0;
+        double targetX = origin.x - position.x - velocity.x * 1.5;
+        double targetZ = origin.z - position.z - velocity.z * 1.5;
         double yaw = Math.toRadians(player.getYRot());
         double localX = targetX * Math.cos(yaw) + targetZ * Math.sin(yaw);
         double localZ = -targetX * Math.sin(yaw) + targetZ * Math.cos(yaw);
-        return new Input(localZ > 0.07, localZ < -0.07, localX > 0.07, localX < -0.07,
-                false, true, Status.RUNNING);
+        return new Input(localZ > 0.1, localZ < -0.1, localX > 0.1, localX < -0.1,
+                false, false, Status.RUNNING);
     }
 
     private void rotate(LocalPlayer player, double progress) {

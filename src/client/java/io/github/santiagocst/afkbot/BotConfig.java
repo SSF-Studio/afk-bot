@@ -15,12 +15,17 @@ public final class BotConfig {
     public double maxDriftBlocks = 1.5;
     public boolean respawnAndBack;
     public boolean antiAfkEnabled;
+    public boolean antiAfkCamera = true;
+    public boolean antiAfkMovement = true;
+    public boolean antiAfkJump = true;
+    public boolean antiAfkSneak;
     public int antiAfkMinTicks = 800;
     public int antiAfkMaxTicks = 2400;
     public boolean showHud = true;
     public boolean autoEatEnabled;
     public int foodSlot = 7;
-    public int eatAtHunger = 14;
+    public int eatAtHunger = 18;
+    public boolean autoMendEnabled;
 
     public BotConfig() {
         for (Profile profile : Profile.values()) {

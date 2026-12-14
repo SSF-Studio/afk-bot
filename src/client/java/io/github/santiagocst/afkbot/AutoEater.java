@@ -90,8 +90,11 @@ public final class AutoEater {
         }
         if (ticks >= SETTLE_TICKS) {
             phase = Phase.IDLE;
-            if (player.getFoodData().getFoodLevel() <= hungerBefore) {
+            int hunger = player.getFoodData().getFoodLevel();
+            if (hunger <= hungerBefore) {
                 warn("No se pudo comer");
+            } else {
+                AfkBotClient.LOGGER.info("AFK Bot: comió; hambre de {} a {}", hungerBefore, hunger);
             }
         }
         return false;

@@ -38,6 +38,7 @@ public final class BotEngine {
     private final Set<KeyMapping> ownedKeys = Collections.newSetFromMap(new IdentityHashMap<>());
     private final ManeuverEngine maneuver = new ManeuverEngine();
     private final AutoEater eater = new AutoEater();
+    private final MendRotator mender = new MendRotator();
     private State state = State.STOPPED;
     private Profile activeProfile = Profile.MOBS;
     private long elapsedTicks;
@@ -175,8 +176,9 @@ public final class BotEngine {
             stop(client, "Vida bajo el umbral");
             return;
         }
-        if (config.stopOnLowDurability && (settings.attackEnabled || settings.useEnabled)
-                && (aboutToBreak(client.player.getMainHandItem()) || aboutToBreak(client.player.getOffhandItem()))) {
+        if (config.stopOnLowDurability && !mender.active() && (settings.attackEnabled || settings.useEnabled)
+                && (aboutToBreak(client.player.getMainHandItem()) || aboutToBreak(client.player.getOffhandItem())
+                        && !(config.autoMendEnabled && MendRotator.hasMending(client.player.getOffhandItem())))) {
             stop(client, "Herramienta o caña por romperse");
             return;
         }
@@ -201,10 +203,16 @@ public final class BotEngine {
             runEating(client);
             return;
         }
+        if (mender.active()) {
+            runMending(client);
+            return;
+        }
 
-        if (config.antiAfkEnabled) {
-            if (maneuver.due(elapsedTicks) && client.player.onGround() && !client.player.isPassenger()) {
-                maneuver.start(config.maxDriftBlocks);
+        if (config.antiAfkEnabled && ManeuverEngine.hasActions(config)) {
+            boolean canStart = !ManeuverEngine.needsGround(config)
+                    || client.player.onGround() && !client.player.isPassenger();
+            if (maneuver.due(elapsedTicks) && canStart) {
+                maneuver.start(config);
                 ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
                 ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
                 AfkBotClient.LOGGER.info("AFK Bot: maniobra anti-AFK iniciada");
@@ -218,9 +226,11 @@ public final class BotEngine {
                 }
                 applyInput(client, input);
                 if (input.status() == ManeuverEngine.Status.DONE) {
-                    resetMovementPhase(settings);
+                    if (config.antiAfkMovement) {
+                        resetMovementPhase(settings);
+                    }
                     maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
-                    AfkBotClient.LOGGER.info("AFK Bot: posición y vista recuperadas; perfil reanudado");
+                    AfkBotClient.LOGGER.info("AFK Bot: maniobra terminada; perfil reanudado");
                 }
                 return;
             }
@@ -231,6 +241,13 @@ public final class BotEngine {
             ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
             ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
             runEating(client);
+            return;
+        }
+        if (config.autoMendEnabled && jumpPhase == JumpPhase.NONE
+                && mender.tryStart(client.player, config.autoEatEnabled ? config.foodSlot - 1 : -1)) {
+            ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
+            ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
+            runMending(client);
             return;
         }
 
@@ -291,6 +308,11 @@ public final class BotEngine {
     private void runEating(Minecraft client) {
         applyInput(client, ManeuverEngine.Input.NONE);
         hold(client.options.keyUse, eater.tick(client));
+    }
+
+    private void runMending(Minecraft client) {
+        applyInput(client, ManeuverEngine.Input.NONE);
+        mender.tick(client);
     }
 
     private void applyInput(Minecraft client, ManeuverEngine.Input input) {
@@ -588,6 +610,7 @@ public final class BotEngine {
         nextActionAt = 1;
         maneuver.cancel();
         eater.reset(client.player);
+        mender.reset(client.player);
         if (store.config().antiAfkEnabled) {
             maneuver.schedule(0, store.config().antiAfkMinTicks, store.config().antiAfkMaxTicks);
         }
@@ -612,6 +635,7 @@ public final class BotEngine {
             state = State.PAUSED;
             maneuver.cancel();
             eater.cancel(client.player);
+            mender.cancel(client.player);
             releaseKeys();
             if (!recoveryArmed) {
                 restorePauseSetting(client);
@@ -625,6 +649,7 @@ public final class BotEngine {
         state = State.STOPPED;
         maneuver.cancel();
         eater.cancel(client.player);
+        mender.cancel(client.player);
         releaseKeys();
         if (!recoveryArmed) {
             restorePauseSetting(client);
@@ -673,8 +698,9 @@ public final class BotEngine {
         String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
         String detail = maneuver.active() ? "Maniobra anti-AFK"
                 : eater.active() ? "Comiendo"
+                : mender.active() ? "Cambiando objeto"
                 : state == State.RUNNING ? clientTicks < recoveryNoticeUntil ? recoveryStatus
-                        : eater.warning().isEmpty() ? "Activo" : eater.warning()
+                        : activity(client)
                 : state == State.PAUSED ? "Pausado: " + stopReason : "Detenido: " + stopReason;
         String recoveryLine = recoveryPhase != RecoveryPhase.IDLE ? recoveryStatus
                 : recoveryArmed && state != State.RUNNING ? "Recuperación: esperando muerte" : null;
@@ -689,6 +715,23 @@ public final class BotEngine {
         if (recoveryLine != null) {
             graphics.text(client.font, recoveryLine, 11, 31, 0xFFFFCC80, true);
         }
+    }
+
+    private String activity(Minecraft client) {
+        if (!eater.warning().isEmpty()) {
+            return eater.warning();
+        }
+        if (!mender.warning().isEmpty()) {
+            return mender.warning();
+        }
+        StringBuilder text = new StringBuilder("Activo");
+        if (store.config().autoEatEnabled && client.player != null) {
+            text.append(" · hambre ").append(client.player.getFoodData().getFoodLevel() / 2.0F).append("/10");
+        }
+        if (store.config().autoMendEnabled && mender.repairingSlot() >= 0) {
+            text.append(" · reparando ranura ").append(mender.repairingSlot() + 1);
+        }
+        return text.toString();
     }
 
     public String formatElapsed() {

@@ -9,7 +9,7 @@ gradlew.bat build
 gradlew.bat runClient
 ```
 
-El archivo para instalar queda en `build/libs/afkbot-0.1.2.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
+El archivo para instalar queda en `build/libs/afkbot-0.1.3.jar`. Instálalo junto con Fabric API en la carpeta `mods` del cliente.
 
 Dentro de un mundo, pulsa **M + N** en cualquier orden para abrir el menú. Puedes cambiar ambas teclas desde Controles, categoría AFK Bot. Al abrir el menú, el bot se pausa y libera las teclas. El botón **Iniciar** inicia el perfil seleccionado; **Detener** lo para.
 
@@ -21,8 +21,10 @@ Mientras funciona, el mod desactiva temporalmente la pausa al perder foco y la r
 
 El recuadro de estado de la esquina superior izquierda se puede ocultar en la pestaña Extra con «Mostrar recuadro». Los avisos de detención siguen apareciendo.
 
-«Comer automáticamente» está apagado por defecto. En la pestaña Comida eliges la ranura de la barra rápida donde llevas la comida (de 1 a 9, por defecto la 7) y con cuántos muslos de hambre debe comer. El bot deja de moverse y atacar, cambia a esa ranura, come y vuelve al objeto que tenía. Si la ranura no tiene comida, lo indica en el recuadro y sigue con el perfil.
+«Comer automáticamente» está apagado por defecto. En la pestaña Objetos eliges la ranura de la barra rápida donde llevas la comida (de 1 a 9, por defecto la 7) y con cuántos muslos de hambre debe comer. El bot deja de moverse y atacar, cambia a esa ranura, come y vuelve al objeto que tenía. Si la ranura no tiene comida, lo indica en el recuadro y sigue con el perfil.
+
+«Reparar con Mending» está apagado por defecto, en la pestaña Objetos. Busca en la barra rápida objetos dañados con Mending, sin contar el que tienes en la mano ni la ranura de la comida, y los pasa uno por uno a la mano secundaria. Cuando uno queda reparado, vuelve a su ranura y entra el siguiente. Lo que hubiera en la mano secundaria regresa al terminar. Solo repara mientras el personaje recoge experiencia.
 
 «Reaparecer y volver» está apagado por defecto. Si lo activas antes de Iniciar, el bot queda preparado para esperar la pantalla de muerte aunque se haya detenido por vida baja. Tras unos segundos solicita reaparecer, espera al mundo y envía `/back` una vez. Solo continúa si la teletransportación lo deja en la dimensión y dentro del desvío permitido; luego camina al punto inicial, recupera la vista y reanuda. Detener manualmente cancela la recuperación. Si abriste el menú y no volviste a pulsar Iniciar, puede reaparecer y volver, pero permanece detenido. Si falla un paso o mueres durante los dos minutos posteriores a una recuperación, permanece detenido.
 
-«Maniobras anti-AFK» está apagado por defecto. En la pestaña Extra puedes activarlo y editar el intervalo aleatorio, inicialmente de 40 a 120 segundos. El bot interrumpe el perfil para combinar de 2 a 4 acciones breves y variables de vista, salto, agacharse, pasos y quietud; siempre incluye al menos un giro de cámara. Durante la maniobra no ataca ni usa objetos. Vuelve con las teclas asignadas en Minecraft al punto inicial, con tolerancia de 0,15 bloques, recupera la vista guardada y reanuda el perfil. Si no vuelve en cinco segundos o supera el desvío permitido, se detiene. Con esta opción activa, también varía hasta un 20 % el intervalo entre clics.
+«Maniobras anti-AFK» está apagado por defecto. En la pestaña Anti-AFK puedes activarlo y editar el intervalo aleatorio, inicialmente de 40 a 120 segundos. El bot interrumpe el perfil para combinar de 2 a 4 acciones breves y variables de vista, salto, pasos y quietud. «Mover la cámara», «Mover el personaje», «Saltar» y «Agacharse» se activan por separado; con la cámara activa siempre hay al menos un giro. «Agacharse» viene apagado, porque algunos plugins ponen a gatear al personaje. Durante la maniobra no ataca ni usa objetos. Si movió al personaje, vuelve con las teclas asignadas en Minecraft al punto inicial, con tolerancia de 0,15 bloques; si movió la cámara, recupera la vista guardada. Después reanuda el perfil. Si no vuelve en cinco segundos o supera el desvío permitido, se detiene. Con esta opción activa, también varía hasta un 20 % el intervalo entre clics.

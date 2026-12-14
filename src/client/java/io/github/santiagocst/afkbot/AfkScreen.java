@@ -84,21 +84,28 @@ public final class AfkScreen extends Screen {
             case EXTRA -> {
                 toggle("Saltar", settings.jumpEnabled, value -> settings.jumpEnabled = value);
                 seconds("Saltar cada (s)", settings.jumpIntervalTicks, value -> settings.jumpIntervalTicks = value);
+                toggle("Mostrar recuadro", config.showHud, value -> config.showHud = value);
+            }
+            case AFK -> {
                 toggle("Maniobras anti-AFK", config.antiAfkEnabled, value -> config.antiAfkEnabled = value);
+                toggle("Mover la cámara", config.antiAfkCamera, value -> config.antiAfkCamera = value);
+                toggle("Mover el personaje", config.antiAfkMovement, value -> config.antiAfkMovement = value);
+                toggle("Saltar", config.antiAfkJump, value -> config.antiAfkJump = value);
+                toggle("Agacharse", config.antiAfkSneak, value -> config.antiAfkSneak = value);
                 decimal("Maniobras mínimo (s)", config.antiAfkMinTicks / 20.0,
                         () -> 1.0, () -> config.antiAfkMaxTicks / 20.0,
                         value -> config.antiAfkMinTicks = (int) Math.round(value * 20.0));
                 decimal("Maniobras máximo (s)", config.antiAfkMaxTicks / 20.0,
                         () -> config.antiAfkMinTicks / 20.0, () -> 86400.0,
                         value -> config.antiAfkMaxTicks = (int) Math.round(value * 20.0));
-                toggle("Mostrar recuadro", config.showHud, value -> config.showHud = value);
             }
-            case FOOD -> {
+            case ITEMS -> {
                 toggle("Comer automáticamente", config.autoEatEnabled, value -> config.autoEatEnabled = value);
                 choice("Ranura de la comida", config.foodSlot, slot -> String.valueOf(slot),
                         value -> config.foodSlot = value, 1, 2, 3, 4, 5, 6, 7, 8, 9);
                 choice("Comer al bajar a", config.eatAtHunger, points -> points / 2 + " muslos",
                         value -> config.eatAtHunger = value, 6, 8, 10, 12, 14, 16, 18);
+                toggle("Reparar con Mending", config.autoMendEnabled, value -> config.autoMendEnabled = value);
             }
             case SAFETY -> {
                 toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
@@ -124,7 +131,7 @@ public final class AfkScreen extends Screen {
     }
 
     private int nextY() {
-        return page == Page.SAFETY ? 75 + row++ * 20 : 79 + row++ * 21;
+        return page == Page.SAFETY || page == Page.AFK ? 75 + row++ * 20 : 79 + row++ * 21;
     }
 
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {
@@ -190,7 +197,7 @@ public final class AfkScreen extends Screen {
     private record NumericLabel(String text, int y) { }
 
     private enum Page {
-        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), FOOD("Comida"), SAFETY("Seguridad");
+        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), ITEMS("Objetos"), AFK("Anti-AFK"), SAFETY("Seguridad");
 
         private final String label;
 
