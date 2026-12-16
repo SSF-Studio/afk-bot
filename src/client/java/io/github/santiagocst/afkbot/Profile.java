@@ -1,18 +1,25 @@
 package io.github.santiagocst.afkbot;
 
-public enum Profile {
-    MOBS("Mobs"),
-    FISHING("Pesca"),
-    GOLD("Oro / quieto"),
-    CUSTOM("Personalizado");
+public final class Profile {
+    public static final int MAX_NAME_LENGTH = 24;
 
-    private final String label;
+    private String name;
+    private final ProfileSettings settings;
 
-    Profile(String label) {
-        this.label = label;
+    public Profile(String name, ProfileSettings settings) {
+        this.name = name;
+        this.settings = settings;
     }
 
-    public String label() {
-        return label;
+    public String name() {
+        return name;
+    }
+
+    public void rename(String newName) {
+        name = newName;
+    }
+
+    public ProfileSettings settings() {
+        return settings;
     }
 }

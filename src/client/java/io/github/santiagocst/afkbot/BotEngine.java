@@ -39,8 +39,10 @@ public final class BotEngine {
     private final ManeuverEngine maneuver = new ManeuverEngine();
     private final AutoEater eater = new AutoEater();
     private final MendRotator mender = new MendRotator();
+    private final Reconnector reconnector;
+    private boolean returningHome;
     private State state = State.STOPPED;
-    private Profile activeProfile = Profile.MOBS;
+    private Profile activeProfile;
     private long elapsedTicks;
     private long movementTicks;
     private long actionTicks;
@@ -72,6 +74,8 @@ public final class BotEngine {
 
     public BotEngine(ConfigStore store, KeyMapping menuFirst, KeyMapping menuSecond) {
         this.store = store;
+        this.reconnector = new Reconnector(store);
+        this.activeProfile = store.config().selected();
         this.menuFirst = menuFirst;
         this.menuSecond = menuSecond;
     }
@@ -99,6 +103,12 @@ public final class BotEngine {
             comboLatched = true;
             openMenu(client);
             return;
+        }
+        reconnector.tick(client, this::resumeAfterRejoin);
+        if (reconnector.busy()) {
+            keepRunningUnfocused(client);
+        } else if (state != State.RUNNING && !recoveryArmed) {
+            restorePauseSetting(client);
         }
         if (recoveryArmed && !store.config().respawnAndBack) {
             recoveryArmed = false;
@@ -171,7 +181,7 @@ public final class BotEngine {
             return;
         }
 
-        ProfileSettings settings = config.profiles.get(activeProfile);
+        ProfileSettings settings = activeProfile.settings();
         if (config.stopOnLowHealth && client.player.getHealth() < config.healthThreshold) {
             stop(client, "Vida bajo el umbral");
             return;
@@ -195,10 +205,15 @@ public final class BotEngine {
         elapsedTicks++;
         if (settings.shutdownEnabled && elapsedTicks >= settings.shutdownAfterTicks) {
             recoveryArmed = false;
+            reconnector.disarm();
             stop(client, "Temporizador de apagado");
             return;
         }
 
+        if (returningHome) {
+            runReturnHome(client, config, settings);
+            return;
+        }
         if (eater.active()) {
             runEating(client);
             return;
@@ -302,6 +317,55 @@ public final class BotEngine {
             }
         } else {
             movementTicks = 0;
+        }
+    }
+
+    private void runReturnHome(Minecraft client, BotConfig config, ProfileSettings settings) {
+        ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch, config.maxDriftBlocks);
+        if (input.status() == ManeuverEngine.Status.FAILED) {
+            stop(client, maneuver.failureReason());
+            return;
+        }
+        applyInput(client, input);
+        if (input.status() == ManeuverEngine.Status.DONE) {
+            client.player.absSnapRotationTo(savedYaw, savedPitch);
+            returningHome = false;
+            resetMovementPhase(settings);
+            if (config.antiAfkEnabled) {
+                maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
+            }
+        }
+    }
+
+    private void resumeAfterRejoin(Minecraft client) {
+        if (client.player == null || client.level == null || client.player.isDeadOrDying()) {
+            stop(client, "Reingreso: no se pudo activar");
+            return;
+        }
+        Vec3 home = origin;
+        float homeYaw = savedYaw;
+        float homePitch = savedPitch;
+        boolean sameSpot = store.config().rejoinSameSpot && home != null;
+        double limit = store.config().maxDriftBlocks;
+        if (sameSpot && (!client.level.dimension().equals(startingDimension)
+                || client.player.position().distanceToSqr(home) >= limit * limit)) {
+            reconnector.disarm();
+            stop(client, "Reingresaste en otro sitio; bot sin activar");
+            return;
+        }
+        long elapsedBefore = elapsedTicks;
+        start(client);
+        elapsedTicks = elapsedBefore;
+        BotConfig config = store.config();
+        if (config.antiAfkEnabled) {
+            maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
+        }
+        if (sameSpot && state == State.RUNNING) {
+            origin = home;
+            savedYaw = homeYaw;
+            savedPitch = homePitch;
+            returningHome = true;
+            maneuver.startReturnOnly();
         }
     }
 
@@ -555,12 +619,8 @@ public final class BotEngine {
             stop(client, "Regresó al punto; inicio manual pendiente");
             return;
         }
-        resetMovementPhase(store.config().profiles.get(activeProfile));
-        if (!changedPauseSetting) {
-            savedPauseOnLostFocus = client.options.pauseOnLostFocus;
-            changedPauseSetting = true;
-        }
-        client.options.pauseOnLostFocus = false;
+        resetMovementPhase(activeProfile.settings());
+        keepRunningUnfocused(client);
         if (store.config().antiAfkEnabled) {
             maneuver.schedule(elapsedTicks, store.config().antiAfkMinTicks, store.config().antiAfkMaxTicks);
         }
@@ -573,6 +633,7 @@ public final class BotEngine {
 
     public void openMenu(Minecraft client) {
         resumeAfterRecovery = false;
+        reconnector.disarm();
         if (recoveryPhase != RecoveryPhase.IDLE) {
             failRecovery(client, "Recuperación cancelada al abrir el menú");
         }
@@ -591,7 +652,9 @@ public final class BotEngine {
         }
         releaseKeys();
         restorePauseSetting(client);
-        activeProfile = store.config().selectedProfile;
+        reconnector.arm(client);
+        returningHome = false;
+        activeProfile = store.config().selected();
         origin = client.player.position();
         startingDimension = client.level.dimension();
         savedYaw = client.player.getYRot();
@@ -618,21 +681,21 @@ public final class BotEngine {
         jumpPhaseTicks = 0;
         seenAir = false;
         stopReason = "";
-        savedPauseOnLostFocus = client.options.pauseOnLostFocus;
-        changedPauseSetting = true;
-        client.options.pauseOnLostFocus = false;
+        keepRunningUnfocused(client);
         state = State.RUNNING;
-        AfkBotClient.LOGGER.info("AFK Bot iniciado: {}", activeProfile.label());
+        AfkBotClient.LOGGER.info("AFK Bot iniciado: {}", activeProfile.name());
     }
 
     public void pause(Minecraft client) {
         resumeAfterRecovery = false;
+        reconnector.disarm();
         pause(client, "Menú abierto");
     }
 
     private void pause(Minecraft client, String reason) {
         if (state == State.RUNNING) {
             state = State.PAUSED;
+            returningHome = false;
             maneuver.cancel();
             eater.cancel(client.player);
             mender.cancel(client.player);
@@ -647,6 +710,7 @@ public final class BotEngine {
 
     public void stop(Minecraft client, String reason) {
         state = State.STOPPED;
+        returningHome = false;
         maneuver.cancel();
         eater.cancel(client.player);
         mender.cancel(client.player);
@@ -661,6 +725,7 @@ public final class BotEngine {
     }
 
     public void stopManually(Minecraft client) {
+        reconnector.disarm();
         recoveryArmed = false;
         resumeAfterRecovery = false;
         recoveryPhase = RecoveryPhase.IDLE;
@@ -683,6 +748,14 @@ public final class BotEngine {
         ownedKeys.clear();
     }
 
+    private void keepRunningUnfocused(Minecraft client) {
+        if (!changedPauseSetting) {
+            savedPauseOnLostFocus = client.options.pauseOnLostFocus;
+            changedPauseSetting = true;
+        }
+        client.options.pauseOnLostFocus = false;
+    }
+
     private void restorePauseSetting(Minecraft client) {
         if (changedPauseSetting) {
             client.options.pauseOnLostFocus = savedPauseOnLostFocus;
@@ -695,7 +768,7 @@ public final class BotEngine {
             return;
         }
         Minecraft client = Minecraft.getInstance();
-        String line = "AFK Bot · " + activeProfile.label() + " · " + formatElapsed();
+        String line = "AFK Bot · " + activeProfile.name() + " · " + formatElapsed();
         String detail = maneuver.active() ? "Maniobra anti-AFK"
                 : eater.active() ? "Comiendo"
                 : mender.active() ? "Cambiando objeto"

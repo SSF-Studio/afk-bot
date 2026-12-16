@@ -17,26 +17,33 @@ public final class ProfileSettings {
     public boolean shutdownEnabled;
     public int shutdownAfterTicks = 72000;
 
-    public static ProfileSettings defaults(Profile profile) {
+    public static ProfileSettings mobs() {
         ProfileSettings settings = new ProfileSettings();
-        switch (profile) {
-            case MOBS -> {
-                settings.attackEnabled = true;
-                settings.movementEnabled = true;
-                settings.movementPattern = MovementPattern.STRAFE;
-            }
-            case FISHING -> {
-                settings.useEnabled = true;
-                settings.actionIntervalTicks = 100;
-            }
-            case GOLD -> {
-                settings.movementEnabled = true;
-                settings.movementPattern = MovementPattern.SQUARE;
-                settings.stepTicks = 5;
-            }
-            case CUSTOM -> { }
-        }
+        settings.attackEnabled = true;
+        settings.movementEnabled = true;
+        settings.movementPattern = MovementPattern.STRAFE;
         return settings;
+    }
+
+    public static ProfileSettings fishing() {
+        ProfileSettings settings = new ProfileSettings();
+        settings.useEnabled = true;
+        settings.actionIntervalTicks = 100;
+        return settings;
+    }
+
+    public static ProfileSettings gold() {
+        ProfileSettings settings = new ProfileSettings();
+        settings.movementEnabled = true;
+        settings.movementPattern = MovementPattern.SQUARE;
+        settings.stepTicks = 5;
+        return settings;
+    }
+
+    public ProfileSettings copy() {
+        ProfileSettings copy = new ProfileSettings();
+        copy.read(toJson());
+        return copy;
     }
 
     public void read(JsonObject json) {

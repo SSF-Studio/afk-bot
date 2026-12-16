@@ -2,6 +2,7 @@ package io.github.santiagocst.afkbot;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -13,6 +14,8 @@ import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class ConfigStore {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -30,7 +33,6 @@ public final class ConfigStore {
         }
         try {
             JsonObject root = JsonParser.parseString(Files.readString(path, StandardCharsets.UTF_8)).getAsJsonObject();
-            config.selectedProfile = enumValue(root, "selectedProfile", Profile.class, config.selectedProfile);
             config.stopOnLowHealth = bool(root, "stopOnLowHealth", config.stopOnLowHealth);
             config.healthThreshold = decimal(root, "healthThreshold", config.healthThreshold, 0.5, 20.0);
             config.stopOnLowDurability = bool(root, "stopOnLowDurability", config.stopOnLowDurability);
@@ -61,27 +63,74 @@ public final class ConfigStore {
                 config.antiAfkMinTicks = antiAfkMinTicks;
                 config.antiAfkMaxTicks = antiAfkMaxTicks;
             }
-            JsonElement profiles = root.get("profiles");
-            if (profiles != null && profiles.isJsonObject()) {
-                JsonObject profileJson = profiles.getAsJsonObject();
-                for (Profile profile : Profile.values()) {
-                    JsonElement entry = profileJson.get(profile.name());
-                    if (entry != null && entry.isJsonObject()) {
-                        config.profiles.get(profile).read(entry.getAsJsonObject());
-                    }
-                }
-            }
+            config.rejoinEnabled = bool(root, "rejoinEnabled", config.rejoinEnabled);
+            config.rejoinAddress = text(root, "rejoinAddress", config.rejoinAddress);
+            config.rejoinRestartTime = text(root, "rejoinRestartTime", config.rejoinRestartTime);
+            config.rejoinRestartWaitMinutes = whole(root, "rejoinRestartWaitMinutes", config.rejoinRestartWaitMinutes, 0, 720);
+            config.rejoinDelaySeconds = whole(root, "rejoinDelaySeconds", config.rejoinDelaySeconds, 5, 3600);
+            config.rejoinAttempts = whole(root, "rejoinAttempts", config.rejoinAttempts, 0, 100000);
+            config.rejoinSameSpot = bool(root, "rejoinSameSpot", config.rejoinSameSpot);
+            readProfiles(root);
         } catch (IOException | RuntimeException exception) {
             AfkBotClient.LOGGER.warn("Config dañada; se usan valores por defecto: {}", path, exception);
             resetDefaults();
         }
     }
 
+    private void readProfiles(JsonObject root) {
+        JsonElement profiles = root.get("profiles");
+        if (profiles == null) {
+            return;
+        }
+        if (profiles.isJsonArray()) {
+            List<Profile> loaded = new ArrayList<>();
+            for (JsonElement entry : profiles.getAsJsonArray()) {
+                if (entry.isJsonObject() && !text(entry.getAsJsonObject(), "name", "").isBlank()) {
+                    ProfileSettings settings = new ProfileSettings();
+                    settings.read(entry.getAsJsonObject());
+                    loaded.add(new Profile(text(entry.getAsJsonObject(), "name", ""), settings));
+                }
+            }
+            if (!loaded.isEmpty()) {
+                config.profiles.clear();
+                config.profiles.addAll(loaded);
+            }
+            config.selectedProfile = whole(root, "selectedProfile", 0, 0, config.profiles.size() - 1);
+        } else if (profiles.isJsonObject()) {
+            migrate(root, profiles.getAsJsonObject());
+        }
+    }
+
+    private void migrate(JsonObject root, JsonObject old) {
+        String[] keys = {"MOBS", "FISHING", "GOLD"};
+        for (int index = 0; index < keys.length; index++) {
+            JsonElement entry = old.get(keys[index]);
+            if (entry != null && entry.isJsonObject()) {
+                config.profiles.get(index).settings().read(entry.getAsJsonObject());
+            }
+        }
+        String selected = text(root, "selectedProfile", keys[0]);
+        ProfileSettings custom = new ProfileSettings();
+        JsonElement entry = old.get("CUSTOM");
+        if (entry != null && entry.isJsonObject()) {
+            custom.read(entry.getAsJsonObject());
+        }
+        if (selected.equals("CUSTOM") || !custom.toJson().equals(new ProfileSettings().toJson())) {
+            config.profiles.add(new Profile("Personalizado", custom));
+        }
+        config.selectedProfile = switch (selected) {
+            case "FISHING" -> 1;
+            case "GOLD" -> 2;
+            case "CUSTOM" -> 3;
+            default -> 0;
+        };
+    }
+
     private void resetDefaults() {
         BotConfig defaults = new BotConfig();
         config.selectedProfile = defaults.selectedProfile;
         config.profiles.clear();
-        config.profiles.putAll(defaults.profiles);
+        config.profiles.addAll(defaults.profiles);
         config.stopOnLowHealth = defaults.stopOnLowHealth;
         config.healthThreshold = defaults.healthThreshold;
         config.stopOnLowDurability = defaults.stopOnLowDurability;
@@ -102,11 +151,25 @@ public final class ConfigStore {
         config.autoEatEnabled = defaults.autoEatEnabled;
         config.foodSlot = defaults.foodSlot;
         config.eatAtHunger = defaults.eatAtHunger;
+        config.rejoinEnabled = defaults.rejoinEnabled;
+        config.rejoinAddress = defaults.rejoinAddress;
+        config.rejoinRestartTime = defaults.rejoinRestartTime;
+        config.rejoinRestartWaitMinutes = defaults.rejoinRestartWaitMinutes;
+        config.rejoinDelaySeconds = defaults.rejoinDelaySeconds;
+        config.rejoinAttempts = defaults.rejoinAttempts;
+        config.rejoinSameSpot = defaults.rejoinSameSpot;
     }
 
     public void save() {
         JsonObject root = new JsonObject();
-        root.addProperty("selectedProfile", config.selectedProfile.name());
+        root.addProperty("selectedProfile", config.selectedProfile);
+        root.addProperty("rejoinEnabled", config.rejoinEnabled);
+        root.addProperty("rejoinAddress", config.rejoinAddress);
+        root.addProperty("rejoinRestartTime", config.rejoinRestartTime);
+        root.addProperty("rejoinRestartWaitMinutes", config.rejoinRestartWaitMinutes);
+        root.addProperty("rejoinDelaySeconds", config.rejoinDelaySeconds);
+        root.addProperty("rejoinAttempts", config.rejoinAttempts);
+        root.addProperty("rejoinSameSpot", config.rejoinSameSpot);
         root.addProperty("stopOnLowHealth", config.stopOnLowHealth);
         root.addProperty("healthThreshold", config.healthThreshold);
         root.addProperty("stopOnLowDurability", config.stopOnLowDurability);
@@ -127,9 +190,11 @@ public final class ConfigStore {
         root.addProperty("autoEatEnabled", config.autoEatEnabled);
         root.addProperty("foodSlot", config.foodSlot);
         root.addProperty("eatAtHunger", config.eatAtHunger);
-        JsonObject profiles = new JsonObject();
-        for (Profile profile : Profile.values()) {
-            profiles.add(profile.name(), config.profiles.get(profile).toJson());
+        JsonArray profiles = new JsonArray();
+        for (Profile profile : config.profiles) {
+            JsonObject entry = profile.settings().toJson();
+            entry.addProperty("name", profile.name());
+            profiles.add(entry);
         }
         root.add("profiles", profiles);
         Path temporary = path.resolveSibling("afkbot.json.tmp");
@@ -144,6 +209,16 @@ public final class ConfigStore {
         } catch (IOException exception) {
             AfkBotClient.LOGGER.error("No se pudo guardar la configuración: {}", path, exception);
         }
+    }
+
+    static String text(JsonObject json, String key, String fallback) {
+        JsonElement element = json.get(key);
+        return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString()
+                ? element.getAsString() : fallback;
+    }
+
+    static int whole(JsonObject json, String key, int fallback, int min, int max) {
+        return (int) Math.round(decimal(json, key, fallback, min, max));
     }
 
     static boolean bool(JsonObject json, String key, boolean fallback) {

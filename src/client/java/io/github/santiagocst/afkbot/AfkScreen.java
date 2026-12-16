@@ -13,6 +13,7 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
+import java.util.function.Predicate;
 
 public final class AfkScreen extends Screen {
     private final ConfigStore store;
@@ -31,18 +32,21 @@ public final class AfkScreen extends Screen {
     @Override
     protected void init() {
         numericLabels.clear();
-        left = (width - Math.min(376, width - 16)) / 2;
+        left = (width - Math.min(420, width - 16)) / 2;
         int panelWidth = width - left * 2;
         BotConfig config = store.config();
         ProfileSettings settings = config.selectedSettings();
 
-        addRenderableWidget(CycleButton.<Profile>builder(profile -> Component.literal(profile.label()), config.selectedProfile)
-                .withValues(Profile.values())
-                .create(left, 27, panelWidth, 20, Component.literal("Perfil"), (button, profile) -> {
-                    config.selectedProfile = profile;
+        addRenderableWidget(CycleButton.<Profile>builder(profile -> Component.literal(profile.name()), config.selected())
+                .withValues(config.profiles)
+                .create(left, 27, panelWidth - 84, 20, Component.literal("Perfil"), (button, profile) -> {
+                    config.selectedProfile = config.profiles.indexOf(profile);
                     store.save();
                     rebuildWidgets();
                 }));
+        addRenderableWidget(Button.builder(Component.literal("Editar"),
+                button -> minecraft.gui.setScreen(new ProfileScreen(store, this)))
+                .bounds(left + panelWidth - 80, 27, 80, 20).build());
 
         int tabWidth = panelWidth / Page.values().length;
         for (int index = 0; index < Page.values().length; index++) {
@@ -107,6 +111,21 @@ public final class AfkScreen extends Screen {
                         value -> config.eatAtHunger = value, 6, 8, 10, 12, 14, 16, 18);
                 toggle("Reparar con Mending", config.autoMendEnabled, value -> config.autoMendEnabled = value);
             }
+            case REJOIN -> {
+                toggle("Reingresar automáticamente", config.rejoinEnabled, value -> config.rejoinEnabled = value);
+                line("IP del servidor", config.rejoinAddress, 128, value -> true,
+                        value -> config.rejoinAddress = value);
+                line("Reinicio del servidor (HH:MM)", config.rejoinRestartTime, 5,
+                        value -> value.isBlank() || Reconnector.parseRestartTime(value).isPresent(),
+                        value -> config.rejoinRestartTime = value);
+                number("Entrar tras el reinicio (min)", config.rejoinRestartWaitMinutes, 0, 720,
+                        value -> config.rejoinRestartWaitMinutes = value);
+                number("Espera tras expulsión (s)", config.rejoinDelaySeconds, 5, 3600,
+                        value -> config.rejoinDelaySeconds = value);
+                number("Intentos (0 = sin límite)", config.rejoinAttempts, 0, 100000,
+                        value -> config.rejoinAttempts = value);
+                toggle("Activar solo en el mismo sitio", config.rejoinSameSpot, value -> config.rejoinSameSpot = value);
+            }
             case SAFETY -> {
                 toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
                 decimal("Vida mínima (puntos)", config.healthThreshold, 0.5, 20.0,
@@ -131,7 +150,7 @@ public final class AfkScreen extends Screen {
     }
 
     private int nextY() {
-        return page == Page.SAFETY || page == Page.AFK ? 75 + row++ * 20 : 79 + row++ * 21;
+        return page == Page.SAFETY || page == Page.AFK || page == Page.REJOIN ? 75 + row++ * 20 : 79 + row++ * 21;
     }
 
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {
@@ -152,6 +171,36 @@ public final class AfkScreen extends Screen {
                     update.accept(value);
                     store.save();
                 }));
+    }
+
+    private void number(String label, int initial, int min, int max, Consumer<Integer> update) {
+        line(label, String.valueOf(initial), 6, value -> {
+            try {
+                int parsed = Integer.parseInt(value.strip());
+                return parsed >= min && parsed <= max;
+            } catch (NumberFormatException exception) {
+                return false;
+            }
+        }, value -> update.accept(Integer.parseInt(value.strip())));
+    }
+
+    private void line(String label, String initial, int maxLength, Predicate<String> valid, Consumer<String> update) {
+        int y = nextY();
+        numericLabels.add(new NumericLabel(label, y + 6));
+        int panelWidth = width - left * 2;
+        int fieldWidth = maxLength > 12 ? panelWidth / 2 : 86;
+        EditBox field = new EditBox(font, left + panelWidth - fieldWidth, y, fieldWidth, 20, Component.literal(label));
+        field.setMaxLength(maxLength);
+        field.setValue(initial);
+        field.setResponder(text -> {
+            boolean accepted = valid.test(text);
+            field.setTextColor(accepted ? 0xFFE0E0E0 : 0xFFFF7777);
+            if (accepted) {
+                update.accept(text);
+                store.save();
+            }
+        });
+        addRenderableWidget(field);
     }
 
     private void seconds(String label, int ticks, Consumer<Integer> update) {
@@ -197,7 +246,7 @@ public final class AfkScreen extends Screen {
     private record NumericLabel(String text, int y) { }
 
     private enum Page {
-        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), ITEMS("Objetos"), AFK("Anti-AFK"), SAFETY("Seguridad");
+        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), ITEMS("Objetos"), AFK("Anti-AFK"), REJOIN("Reingreso"), SAFETY("Seguridad");
 
         private final String label;
 
