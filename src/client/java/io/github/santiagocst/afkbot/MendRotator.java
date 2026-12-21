@@ -3,6 +3,7 @@ package io.github.santiagocst.afkbot;
 import io.github.santiagocst.afkbot.mixin.KeyMappingAccess;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantments;
@@ -13,6 +14,8 @@ public final class MendRotator {
     private static final int SWAP_TIMEOUT_TICKS = 60;
     private static final int SETTLE_TICKS = 10;
     private static final int RETRY_TICKS = 200;
+    private static final int HOTBAR_SLOTS = 9;
+    private static final int INVENTORY_SLOTS = 36;
 
     private enum Phase { IDLE, SELECTING, SWAPPING, SETTLING }
 
@@ -25,13 +28,13 @@ public final class MendRotator {
     private Item workItem;
     private Item repairing;
     private int homeSlot = -1;
-    private String warning = "";
+    private Component warning = Component.empty();
 
     public boolean active() {
         return phase != Phase.IDLE;
     }
 
-    public String warning() {
+    public Component warning() {
         return warning;
     }
 
@@ -63,8 +66,8 @@ public final class MendRotator {
         if (hasMending(offhand) && offhand.isDamaged()) {
             return false;
         }
-        int held = player.getInventory().getSelectedSlot();
-        for (int slot = 0; slot < 9; slot++) {
+        int held = Compat.selectedSlot(player);
+        for (int slot = 0; slot < INVENTORY_SLOTS; slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (slot != held && slot != reservedSlot && hasMending(stack) && stack.isDamaged()) {
                 begin(player, slot, stack.getItem(), true);
@@ -79,8 +82,12 @@ public final class MendRotator {
         ticks++;
         if (phase == Phase.SELECTING) {
             if (ticks >= SELECT_DELAY_TICKS) {
-                KeyMappingAccess swap = (KeyMappingAccess) client.options.keySwapOffhand;
-                swap.afkbot$setClickCount(swap.afkbot$getClickCount() + 1);
+                if (workSlot < HOTBAR_SLOTS) {
+                    KeyMappingAccess swap = (KeyMappingAccess) client.options.keySwapOffhand;
+                    swap.afkbot$setClickCount(swap.afkbot$getClickCount() + 1);
+                } else {
+                    Compat.swapWithOffhand(client, player, workSlot);
+                }
                 phase = Phase.SWAPPING;
                 ticks = 0;
             }
@@ -97,9 +104,9 @@ public final class MendRotator {
                 finish(player);
             } else if (ticks >= SWAP_TIMEOUT_TICKS) {
                 finish(player);
-                warning = "No se pudo usar la mano secundaria";
+                warning = Lang.tr("warn.swap_failed");
                 retryTicks = RETRY_TICKS;
-                AfkBotClient.LOGGER.warn("AFK Bot: {}", warning);
+                AfkBotClient.LOGGER.warn("AFK Bot: {}", warning.getString());
             }
             return;
         }
@@ -122,20 +129,22 @@ public final class MendRotator {
     public void reset(LocalPlayer player) {
         cancel(player);
         retryTicks = 0;
-        warning = "";
+        warning = Component.empty();
     }
 
     private void begin(LocalPlayer player, int slot, Item item, boolean take) {
         workSlot = slot;
         workItem = item;
         taking = take;
-        previousSlot = player.getInventory().getSelectedSlot();
-        player.getInventory().setSelectedSlot(workSlot);
+        previousSlot = Compat.selectedSlot(player);
+        if (workSlot < HOTBAR_SLOTS) {
+            Compat.selectSlot(player, workSlot);
+        }
         phase = Phase.SELECTING;
         ticks = 0;
-        warning = "";
-        AfkBotClient.LOGGER.info(take ? "AFK Bot: reparando el objeto de la ranura {}"
-                : "AFK Bot: objeto reparado; vuelve a la ranura {}", workSlot + 1);
+        warning = Component.empty();
+        AfkBotClient.LOGGER.info(take ? "AFK Bot: repairing the item in slot {}"
+                : "AFK Bot: item repaired; returning to slot {}", workSlot + 1);
     }
 
     private void finish(LocalPlayer player) {
@@ -145,8 +154,8 @@ public final class MendRotator {
     }
 
     private void restoreSlot(LocalPlayer player) {
-        if (player.getInventory().getSelectedSlot() == workSlot) {
-            player.getInventory().setSelectedSlot(previousSlot);
+        if (Compat.selectedSlot(player) == workSlot) {
+            Compat.selectSlot(player, previousSlot);
         }
     }
 }

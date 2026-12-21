@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "package": "io.github.santiagocst.afkbot.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "refmap": "afkbot-refmap.json",
+  "client": [
+    "ClientPacketListenerRecoveryMixin",
+    "KeyMappingAccess",
+    "ToggleKeyMappingAccess"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

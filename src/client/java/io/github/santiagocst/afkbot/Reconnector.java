@@ -2,7 +2,6 @@ package io.github.santiagocst.afkbot;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.toasts.SystemToast;
-import net.minecraft.client.gui.screens.ConnectScreen;
 import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -12,24 +11,20 @@ import net.minecraft.client.multiplayer.ServerList;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
 import net.minecraft.network.chat.Component;
 
-import java.time.Duration;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public final class Reconnector {
     private static final SystemToast.SystemToastId TOAST = new SystemToast.SystemToastId(10000L);
     private static final DateTimeFormatter CLOCK = DateTimeFormatter.ofPattern("HH:mm:ss");
-    private static final DateTimeFormatter RESTART_FORMAT = DateTimeFormatter.ofPattern("H:mm");
-    private static final Duration RESTART_LEAD = Duration.ofMinutes(10);
     private static final int ENTER_DELAY_TICKS = 200;
     private static final int STABLE_TICKS = 6000;
 
     private enum Phase { IDLE, WAITING, CONNECTING, ENTERING }
 
     private final ConfigStore store;
+    private final Alerts alerts;
     private Phase phase = Phase.IDLE;
     private boolean armed;
     private Screen disconnectScreen;
@@ -38,16 +33,9 @@ public final class Reconnector {
     private int ticks;
     private int connectedTicks;
 
-    public Reconnector(ConfigStore store) {
+    public Reconnector(ConfigStore store, Alerts alerts) {
         this.store = store;
-    }
-
-    public static Optional<LocalTime> parseRestartTime(String text) {
-        try {
-            return Optional.of(LocalTime.parse(text.strip(), RESTART_FORMAT));
-        } catch (RuntimeException exception) {
-            return Optional.empty();
-        }
+        this.alerts = alerts;
     }
 
     public boolean busy() {
@@ -81,7 +69,7 @@ public final class Reconnector {
             disarm();
             return;
         }
-        Screen screen = client.gui.screen();
+        Screen screen = Compat.screen(client);
         switch (phase) {
             case IDLE -> watch(client, screen);
             case WAITING -> waitForAttempt(client, screen);
@@ -93,7 +81,7 @@ public final class Reconnector {
                 } else if (ready(client)) {
                     phase = Phase.ENTERING;
                     ticks = 0;
-                    toast(client, "Dentro del servidor; el bot se activa en 10 s");
+                    toast(client, Lang.tr("rejoin.inside"));
                 }
             }
             case ENTERING -> {
@@ -112,8 +100,8 @@ public final class Reconnector {
 
     private static boolean ready(Minecraft client) {
         return client.player != null && client.level != null && client.getConnection() != null
-                && client.getConnection().hasClientLoaded() && client.gui.screen() == null
-                && client.gui.overlay() == null;
+                && Compat.clientLoaded(client) && Compat.screen(client) == null
+                && !Compat.overlay(client);
     }
 
     private void watch(Minecraft client, Screen screen) {
@@ -127,7 +115,7 @@ public final class Reconnector {
             disarm();
         } else if (screen instanceof DisconnectedScreen) {
             if (store.config().rejoinAddress.isBlank()) {
-                toast(client, "Falta la IP del servidor");
+                toast(client, Lang.tr("rejoin.missing_ip"));
                 disarm();
                 return;
             }
@@ -142,19 +130,21 @@ public final class Reconnector {
     private void schedule(Minecraft client, Screen screen) {
         int limit = store.config().rejoinAttempts;
         if (limit > 0 && attempts >= limit) {
-            toast(client, "Se agotaron los " + limit + " intentos");
+            Component exhausted = Lang.tr("rejoin.attempts_exhausted", limit);
+            toast(client, exhausted);
+            alerts.notice(client, store.config(), exhausted);
             disarm();
             return;
         }
         disconnectScreen = screen;
-        attemptAt = nextAttempt(LocalDateTime.now());
+        attemptAt = LocalDateTime.now().plusSeconds(store.config().rejoinDelaySeconds);
         phase = Phase.WAITING;
         ticks = 0;
         toast(client, waitingMessage());
     }
 
-    private String waitingMessage() {
-        return "Reingreso a las " + attemptAt.format(CLOCK);
+    private Component waitingMessage() {
+        return Lang.tr("rejoin.waiting", attemptAt.format(CLOCK));
     }
 
     private void waitForAttempt(Minecraft client, Screen screen) {
@@ -173,46 +163,28 @@ public final class Reconnector {
         connect(client, store.config().rejoinAddress.strip());
     }
 
-    private LocalDateTime nextAttempt(LocalDateTime now) {
-        BotConfig config = store.config();
-        LocalDateTime soonest = now.plusSeconds(config.rejoinDelaySeconds);
-        Optional<LocalTime> restart = parseRestartTime(config.rejoinRestartTime);
-        if (restart.isEmpty()) {
-            return soonest;
-        }
-        for (int day = -1; day <= 1; day++) {
-            LocalDateTime at = now.toLocalDate().plusDays(day).atTime(restart.get());
-            LocalDateTime back = at.plusMinutes(config.rejoinRestartWaitMinutes);
-            if (!now.isBefore(at.minus(RESTART_LEAD)) && now.isBefore(back)) {
-                return back.isAfter(soonest) ? back : soonest;
-            }
-        }
-        return soonest;
-    }
-
     private void cancel(Minecraft client) {
         disarm();
-        toast(client, "Reingreso cancelado");
+        toast(client, Lang.tr("rejoin.cancelled"));
     }
 
     private void connect(Minecraft client, String address) {
-        AfkBotClient.LOGGER.info("AFK Bot: intento de reingreso {}", attempts);
+        AfkBotClient.LOGGER.info("AFK Bot: rejoin attempt {}", attempts);
         ServerList servers = new ServerList(client);
         servers.load();
         ServerData data = servers.get(address);
         if (data == null) {
             data = new ServerData("AFK Bot", address, ServerData.Type.OTHER);
         }
-        ConnectScreen.startConnecting(new TitleScreen(), client, ServerAddress.parseString(address), data, false, null);
+        Compat.connect(client, ServerAddress.parseString(address), data);
     }
 
-    private void toast(Minecraft client, String message) {
-        AfkBotClient.LOGGER.info("AFK Bot: {}", message);
+    private void toast(Minecraft client, Component message) {
+        AfkBotClient.LOGGER.info("AFK Bot: {}", message.getString());
         show(client, message);
     }
 
-    private void show(Minecraft client, String message) {
-        SystemToast.addOrUpdate(client.gui.toastManager(), TOAST,
-                Component.literal("AFK Bot"), Component.literal(message));
+    private void show(Minecraft client, Component message) {
+        Compat.toast(client, TOAST, Component.literal("AFK Bot"), message);
     }
 }

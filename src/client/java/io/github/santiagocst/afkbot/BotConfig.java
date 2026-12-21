@@ -28,16 +28,21 @@ public final class BotConfig {
     public boolean autoMendEnabled;
     public boolean rejoinEnabled;
     public String rejoinAddress = "";
-    public String rejoinRestartTime = "05:00";
-    public int rejoinRestartWaitMinutes = 5;
     public int rejoinDelaySeconds = 60;
     public int rejoinAttempts = 20;
     public boolean rejoinSameSpot = true;
+    public boolean alertSound = true;
+    public boolean alertWebhookEnabled;
+    public String alertWebhookUrl = "";
+    public boolean stopOnNearbyPlayer;
+    public double nearbyPlayerRadius = 16.0;
+    public boolean nearbyDisconnect;
+    public String nearbyIgnored = "";
 
     public BotConfig() {
-        profiles.add(new Profile("Mobs", ProfileSettings.mobs()));
-        profiles.add(new Profile("Pesca", ProfileSettings.fishing()));
-        profiles.add(new Profile("Oro / quieto", ProfileSettings.gold()));
+        profiles.add(Profile.factory("mobs", ProfileSettings.mobs()));
+        profiles.add(Profile.factory("fishing", ProfileSettings.fishing()));
+        profiles.add(Profile.factory("gold", ProfileSettings.gold()));
     }
 
     public Profile selected() {

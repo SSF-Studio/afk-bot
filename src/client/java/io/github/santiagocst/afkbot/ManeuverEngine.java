@@ -1,6 +1,7 @@
 package io.github.santiagocst.afkbot;
 
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -40,7 +41,7 @@ public final class ManeuverEngine {
     private long nextAt;
     private boolean moveCamera;
     private boolean moveCharacter;
-    private String failureReason = "";
+    private Component failureReason = Component.empty();
 
     public boolean active() {
         return phase != Phase.IDLE;
@@ -50,7 +51,7 @@ public final class ManeuverEngine {
         return !active() && elapsedTicks >= nextAt;
     }
 
-    public String failureReason() {
+    public Component failureReason() {
         return failureReason;
     }
 
@@ -108,7 +109,7 @@ public final class ManeuverEngine {
         phase = Phase.SETTLE;
         actionIndex = 0;
         actionTicks = 0;
-        failureReason = "";
+        failureReason = Component.empty();
     }
 
     public void cancel() {
@@ -121,7 +122,7 @@ public final class ManeuverEngine {
         phase = Phase.RETURN;
         returnTicks = 0;
         stableTicks = 0;
-        failureReason = "";
+        failureReason = Component.empty();
     }
 
     public Input tick(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch, double maxDrift) {
@@ -132,7 +133,7 @@ public final class ManeuverEngine {
         boolean outOfHeight = dy < -maxDrift || dy > maxDrift
                 && (player.onGround() || player.isInWater() || player.isInLava());
         if (dx * dx + dz * dz > maxDrift * maxDrift || outOfHeight) {
-            failureReason = "Maniobra superó el desvío máximo";
+            failureReason = Lang.tr("stop.maneuver_drift");
             return Input.FAILED;
         }
         if (phase == Phase.SETTLE) {
@@ -154,11 +155,11 @@ public final class ManeuverEngine {
         }
         if (phase == Phase.RESTORE) {
             if (++returnTicks > 100) {
-                failureReason = "No volvió al punto inicial en cinco segundos";
+                failureReason = Lang.tr("stop.maneuver_return");
                 return Input.FAILED;
             }
             if (++actionTicks >= actionDuration) {
-                player.absSnapRotationTo(savedYaw, savedPitch);
+                Compat.snapRotation(player, savedYaw, savedPitch);
                 if (!moveCharacter || player.position().distanceToSqr(origin) <= 0.15 * 0.15
                         && player.getDeltaMovement().horizontalDistanceSqr() <= 0.025 * 0.025) {
                     phase = Phase.IDLE;
@@ -188,7 +189,7 @@ public final class ManeuverEngine {
         Action action = actions[actionIndex];
         if (action == Action.JUMP) {
             if (++actionTicks > 50) {
-                failureReason = "El salto de la maniobra no terminó";
+                failureReason = Lang.tr("stop.maneuver_jump");
                 return Input.FAILED;
             }
             if (!jumpStarted && player.onGround()) {
@@ -276,7 +277,7 @@ public final class ManeuverEngine {
 
     private Input tickReturn(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch) {
         if (++returnTicks > 100) {
-            failureReason = "No volvió al punto inicial en cinco segundos";
+            failureReason = Lang.tr("stop.maneuver_return");
             return Input.FAILED;
         }
         Vec3 position = player.position();

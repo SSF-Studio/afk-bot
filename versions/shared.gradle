@@ -1,0 +1,104 @@
+def javaVersion = project.java_version as int
+def sharedJava = rootProject.file('../../src/client/java')
+def sharedResources = rootProject.file('../../src/client/resources')
+def sharedMainResources = rootProject.file('../../src/main/resources')
+def familyNames = project.families.toString().split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+def familyRoots = familyNames.collect { rootProject.file("../families/${it}") }.reverse()
+def excludedSources = (project.findProperty('excludes') ?: '').toString().split(',').collect { it.trim() }.findAll { !it.isEmpty() }
+def license = rootProject.file('../../LICENSE')
+
+def relativeFiles = { File root ->
+	root.exists() ? fileTree(root).files.collect { root.toPath().relativize(it.toPath()).toString() } : []
+}
+
+def sharedSources = tasks.register('sharedSources', Sync) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	familyRoots.each { family ->
+		from(new File(family, 'java'))
+	}
+	from(sharedJava) {
+		familyRoots.each { family ->
+			relativeFiles(new File(family, 'java')).each { exclude it }
+		}
+		excludedSources.each { exclude it }
+	}
+	into layout.buildDirectory.dir('shared/java')
+}
+
+def sharedData = tasks.register('sharedData', Sync) {
+	duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+	familyRoots.each { family ->
+		from(new File(family, 'resources'))
+	}
+	from(sharedResources) {
+		familyRoots.each { family ->
+			relativeFiles(new File(family, 'resources')).each { exclude it }
+		}
+	}
+	from(sharedMainResources)
+	into layout.buildDirectory.dir('shared/resources')
+}
+
+base {
+	archivesName = "afkbot-${project.minecraft_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+repositories {
+	maven {
+		name = 'Fabric'
+		url = 'https://maven.fabricmc.net/'
+	}
+	mavenCentral()
+}
+
+java {
+	toolchain.languageVersion = JavaLanguageVersion.of(javaVersion)
+}
+
+sourceSets {
+	main {
+		java.srcDir(sharedSources)
+		resources.srcDir(sharedData)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	options.encoding = 'UTF-8'
+	options.release = javaVersion
+}
+
+tasks.named('jar') {
+	from(license) {
+		rename { "${it}_afkbot" }
+	}
+}
+
+tasks.named('processResources') {
+	def properties = [
+		version: project.version,
+		minecraft_range: project.minecraft_range,
+		java_version: project.java_version
+	]
+	inputs.properties properties
+	filesMatching('fabric.mod.json') {
+		expand properties
+	}
+}
+
+tasks.register('printClasspath') {
+	doLast {
+		println sourceSets.main.compileClasspath.asPath
+	}
+}
+
+if (project.findProperty('obfuscated') == 'true') {
+	loom {
+		mixin {
+			useLegacyMixinAp = true
+			add sourceSets.main, 'afkbot-refmap.json'
+		}
+	}
+}

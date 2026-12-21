@@ -3,6 +3,7 @@ package io.github.santiagocst.afkbot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.food.FoodProperties;
 
@@ -20,13 +21,13 @@ public final class AutoEater {
     private int foodSlot;
     private int previousSlot;
     private int hungerBefore;
-    private String warning = "";
+    private Component warning = Component.empty();
 
     public boolean active() {
         return phase != Phase.IDLE;
     }
 
-    public String warning() {
+    public Component warning() {
         return warning;
     }
 
@@ -34,7 +35,7 @@ public final class AutoEater {
         int hunger = player.getFoodData().getFoodLevel();
         if (hunger > eatAtHunger) {
             retryTicks = 0;
-            warning = "";
+            warning = Component.empty();
             return false;
         }
         if (retryTicks > 0) {
@@ -43,20 +44,20 @@ public final class AutoEater {
         }
         FoodProperties food = player.getInventory().getItem(slot).get(DataComponents.FOOD);
         if (food == null) {
-            warn("Sin comida en la ranura " + (slot + 1));
+            warn(Lang.tr("warn.no_food", slot + 1));
             return false;
         }
         if (!player.canEat(food.canAlwaysEat())) {
             return false;
         }
         foodSlot = slot;
-        previousSlot = player.getInventory().getSelectedSlot();
+        previousSlot = Compat.selectedSlot(player);
         hungerBefore = hunger;
-        player.getInventory().setSelectedSlot(foodSlot);
+        Compat.selectSlot(player, foodSlot);
         phase = Phase.SELECTING;
         ticks = 0;
-        warning = "";
-        AfkBotClient.LOGGER.info("AFK Bot: comiendo de la ranura {}", foodSlot + 1);
+        warning = Component.empty();
+        AfkBotClient.LOGGER.info("AFK Bot: eating from slot {}", foodSlot + 1);
         return true;
     }
 
@@ -67,7 +68,7 @@ public final class AutoEater {
             if (ticks < SELECT_DELAY_TICKS) {
                 return false;
             }
-            if (player.getInventory().getSelectedSlot() == foodSlot
+            if (Compat.selectedSlot(player) == foodSlot
                     && player.getMainHandItem().has(DataComponents.FOOD)) {
                 client.gameMode.useItem(player, InteractionHand.MAIN_HAND);
             }
@@ -92,9 +93,9 @@ public final class AutoEater {
             phase = Phase.IDLE;
             int hunger = player.getFoodData().getFoodLevel();
             if (hunger <= hungerBefore) {
-                warn("No se pudo comer");
+                warn(Lang.tr("warn.eat_failed"));
             } else {
-                AfkBotClient.LOGGER.info("AFK Bot: comió; hambre de {} a {}", hungerBefore, hunger);
+                AfkBotClient.LOGGER.info("AFK Bot: ate; hunger from {} to {}", hungerBefore, hunger);
             }
         }
         return false;
@@ -110,24 +111,24 @@ public final class AutoEater {
     public void reset(LocalPlayer player) {
         cancel(player);
         retryTicks = 0;
-        warning = "";
+        warning = Component.empty();
     }
 
     private void fail(LocalPlayer player) {
         restoreSlot(player);
         phase = Phase.IDLE;
-        warn("No se pudo comer");
+        warn(Lang.tr("warn.eat_failed"));
     }
 
-    private void warn(String message) {
+    private void warn(Component message) {
         warning = message;
         retryTicks = RETRY_TICKS;
-        AfkBotClient.LOGGER.warn("AFK Bot: {}", message);
+        AfkBotClient.LOGGER.warn("AFK Bot: {}", message.getString());
     }
 
     private void restoreSlot(LocalPlayer player) {
-        if (player.getInventory().getSelectedSlot() == foodSlot) {
-            player.getInventory().setSelectedSlot(previousSlot);
+        if (Compat.selectedSlot(player) == foodSlot) {
+            Compat.selectSlot(player, previousSlot);
         }
     }
 }

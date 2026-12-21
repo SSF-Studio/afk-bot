@@ -3,7 +3,16 @@
   "id": "afkbot",
   "version": "${version}",
   "name": "AFK Bot",
-  "description": "Automatización configurable de acciones del propio jugador.",
+  "description": "Client-side mod that automates your own player's actions so your farms keep running and you do not get kicked for being idle.",
+  "authors": [
+    "Santiago Santofimio"
+  ],
+  "contact": {
+    "sources": "https://github.com/santiagosantofimio/afk-bot",
+    "issues": "https://github.com/santiagosantofimio/afk-bot/issues"
+  },
+  "license": "MIT",
+  "icon": "afkbot.png",
   "environment": "client",
   "entrypoints": {
     "client": [
@@ -18,8 +27,8 @@
   ],
   "depends": {
     "fabricloader": ">=0.19.5",
-    "minecraft": "~26.3",
-    "java": ">=25",
+    "minecraft": "${minecraft_range}",
+    "java": ">=${java_version}",
     "fabric-api": "*"
   }
 }

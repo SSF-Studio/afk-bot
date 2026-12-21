@@ -65,14 +65,21 @@ public final class ConfigStore {
             }
             config.rejoinEnabled = bool(root, "rejoinEnabled", config.rejoinEnabled);
             config.rejoinAddress = text(root, "rejoinAddress", config.rejoinAddress);
-            config.rejoinRestartTime = text(root, "rejoinRestartTime", config.rejoinRestartTime);
-            config.rejoinRestartWaitMinutes = whole(root, "rejoinRestartWaitMinutes", config.rejoinRestartWaitMinutes, 0, 720);
             config.rejoinDelaySeconds = whole(root, "rejoinDelaySeconds", config.rejoinDelaySeconds, 5, 3600);
             config.rejoinAttempts = whole(root, "rejoinAttempts", config.rejoinAttempts, 0, 100000);
             config.rejoinSameSpot = bool(root, "rejoinSameSpot", config.rejoinSameSpot);
+            config.alertSound = bool(root, "alertSound", config.alertSound);
+            config.alertWebhookEnabled = bool(root, "alertWebhookEnabled", config.alertWebhookEnabled);
+            String webhook = text(root, "alertWebhookUrl", "").strip();
+            config.alertWebhookUrl = Alerts.validWebhook(webhook) ? webhook : "";
+            config.stopOnNearbyPlayer = bool(root, "stopOnNearbyPlayer", config.stopOnNearbyPlayer);
+            config.nearbyPlayerRadius = decimal(root, "nearbyPlayerRadius", config.nearbyPlayerRadius, 2.0, 128.0);
+            config.nearbyDisconnect = bool(root, "nearbyDisconnect", config.nearbyDisconnect);
+            String ignored = text(root, "nearbyIgnored", "");
+            config.nearbyIgnored = ignored.length() > 120 ? ignored.substring(0, 120) : ignored;
             readProfiles(root);
         } catch (IOException | RuntimeException exception) {
-            AfkBotClient.LOGGER.warn("Config dañada; se usan valores por defecto: {}", path, exception);
+            AfkBotClient.LOGGER.warn("Corrupt config; using defaults: {}", path, exception);
             resetDefaults();
         }
     }
@@ -85,10 +92,11 @@ public final class ConfigStore {
         if (profiles.isJsonArray()) {
             List<Profile> loaded = new ArrayList<>();
             for (JsonElement entry : profiles.getAsJsonArray()) {
-                if (entry.isJsonObject() && !text(entry.getAsJsonObject(), "name", "").isBlank()) {
+                if (entry.isJsonObject() && (!text(entry.getAsJsonObject(), "name", "").isBlank()
+                        || text(entry.getAsJsonObject(), "key", null) != null)) {
                     ProfileSettings settings = new ProfileSettings();
                     settings.read(entry.getAsJsonObject());
-                    loaded.add(new Profile(text(entry.getAsJsonObject(), "name", ""), settings));
+                    loaded.add(Profile.restored(text(entry.getAsJsonObject(), "name", ""), text(entry.getAsJsonObject(), "key", null), settings));
                 }
             }
             if (!loaded.isEmpty()) {
@@ -116,7 +124,7 @@ public final class ConfigStore {
             custom.read(entry.getAsJsonObject());
         }
         if (selected.equals("CUSTOM") || !custom.toJson().equals(new ProfileSettings().toJson())) {
-            config.profiles.add(new Profile("Personalizado", custom));
+            config.profiles.add(new Profile("Custom", custom));
         }
         config.selectedProfile = switch (selected) {
             case "FISHING" -> 1;
@@ -153,11 +161,16 @@ public final class ConfigStore {
         config.eatAtHunger = defaults.eatAtHunger;
         config.rejoinEnabled = defaults.rejoinEnabled;
         config.rejoinAddress = defaults.rejoinAddress;
-        config.rejoinRestartTime = defaults.rejoinRestartTime;
-        config.rejoinRestartWaitMinutes = defaults.rejoinRestartWaitMinutes;
         config.rejoinDelaySeconds = defaults.rejoinDelaySeconds;
         config.rejoinAttempts = defaults.rejoinAttempts;
         config.rejoinSameSpot = defaults.rejoinSameSpot;
+        config.alertSound = defaults.alertSound;
+        config.alertWebhookEnabled = defaults.alertWebhookEnabled;
+        config.alertWebhookUrl = defaults.alertWebhookUrl;
+        config.stopOnNearbyPlayer = defaults.stopOnNearbyPlayer;
+        config.nearbyPlayerRadius = defaults.nearbyPlayerRadius;
+        config.nearbyDisconnect = defaults.nearbyDisconnect;
+        config.nearbyIgnored = defaults.nearbyIgnored;
     }
 
     public void save() {
@@ -165,8 +178,6 @@ public final class ConfigStore {
         root.addProperty("selectedProfile", config.selectedProfile);
         root.addProperty("rejoinEnabled", config.rejoinEnabled);
         root.addProperty("rejoinAddress", config.rejoinAddress);
-        root.addProperty("rejoinRestartTime", config.rejoinRestartTime);
-        root.addProperty("rejoinRestartWaitMinutes", config.rejoinRestartWaitMinutes);
         root.addProperty("rejoinDelaySeconds", config.rejoinDelaySeconds);
         root.addProperty("rejoinAttempts", config.rejoinAttempts);
         root.addProperty("rejoinSameSpot", config.rejoinSameSpot);
@@ -190,10 +201,20 @@ public final class ConfigStore {
         root.addProperty("autoEatEnabled", config.autoEatEnabled);
         root.addProperty("foodSlot", config.foodSlot);
         root.addProperty("eatAtHunger", config.eatAtHunger);
+        root.addProperty("alertSound", config.alertSound);
+        root.addProperty("alertWebhookEnabled", config.alertWebhookEnabled);
+        root.addProperty("alertWebhookUrl", config.alertWebhookUrl);
+        root.addProperty("stopOnNearbyPlayer", config.stopOnNearbyPlayer);
+        root.addProperty("nearbyPlayerRadius", config.nearbyPlayerRadius);
+        root.addProperty("nearbyDisconnect", config.nearbyDisconnect);
+        root.addProperty("nearbyIgnored", config.nearbyIgnored);
         JsonArray profiles = new JsonArray();
         for (Profile profile : config.profiles) {
             JsonObject entry = profile.settings().toJson();
             entry.addProperty("name", profile.name());
+            if (profile.key() != null) {
+                entry.addProperty("key", profile.key());
+            }
             profiles.add(entry);
         }
         root.add("profiles", profiles);
@@ -207,7 +228,7 @@ public final class ConfigStore {
                 Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException exception) {
-            AfkBotClient.LOGGER.error("No se pudo guardar la configuración: {}", path, exception);
+            AfkBotClient.LOGGER.error("Could not save config: {}", path, exception);
         }
     }
 

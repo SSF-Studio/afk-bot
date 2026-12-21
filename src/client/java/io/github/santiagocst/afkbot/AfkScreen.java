@@ -1,15 +1,15 @@
 package io.github.santiagocst.afkbot;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.CycleButton;
 import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.client.gui.components.StringWidget;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.IntFunction;
@@ -19,7 +19,7 @@ public final class AfkScreen extends Screen {
     private final ConfigStore store;
     private final BotEngine engine;
     private Page page = Page.ACTIONS;
-    private final List<NumericLabel> numericLabels = new ArrayList<>();
+    private Dropdown<Profile> profileDropdown;
     private int left;
     private int row;
 
@@ -31,21 +31,23 @@ public final class AfkScreen extends Screen {
 
     @Override
     protected void init() {
-        numericLabels.clear();
-        left = (width - Math.min(420, width - 16)) / 2;
+        left = (width - Math.min(464, width - 16)) / 2;
         int panelWidth = width - left * 2;
         BotConfig config = store.config();
         ProfileSettings settings = config.selectedSettings();
 
-        addRenderableWidget(CycleButton.<Profile>builder(profile -> Component.literal(profile.name()), config.selected())
-                .withValues(config.profiles)
-                .create(left, 27, panelWidth - 84, 20, Component.literal("Perfil"), (button, profile) -> {
+        profileDropdown = new Dropdown<>(font, left, 27, panelWidth - 84, 20, config.profiles, config.selectedProfile,
+                Lang.tr("profile.selected", config.selected().displayName()), Profile::displayName, profile -> {
                     config.selectedProfile = config.profiles.indexOf(profile);
                     store.save();
                     rebuildWidgets();
-                }));
-        addRenderableWidget(Button.builder(Component.literal("Editar"),
-                button -> minecraft.gui.setScreen(new ProfileScreen(store, this)))
+                });
+
+        StringWidget heading = new StringWidget(title, font);
+        heading.setPosition((width - heading.getWidth()) / 2, 9);
+        addRenderableWidget(heading);
+        addRenderableWidget(Button.builder(Lang.tr("edit"),
+                button -> Compat.setScreen(minecraft, new ProfileScreen(store, this)))
                 .bounds(left + panelWidth - 80, 27, 80, 20).build());
 
         int tabWidth = panelWidth / Page.values().length;
@@ -53,7 +55,7 @@ public final class AfkScreen extends Screen {
             Page tab = Page.values()[index];
             int x = left + index * tabWidth;
             int buttonWidth = index == Page.values().length - 1 ? panelWidth - index * tabWidth : tabWidth;
-            Button button = addRenderableWidget(Button.builder(Component.literal(tab.label), ignored -> {
+            Button button = addRenderableWidget(Button.builder(Lang.tr("tab." + tab.key), ignored -> {
                 page = tab;
                 rebuildWidgets();
             }).bounds(x, 52, buttonWidth, 20).build());
@@ -63,111 +65,156 @@ public final class AfkScreen extends Screen {
         row = 0;
         switch (page) {
             case ACTIONS -> {
-                toggle("Atacar", settings.attackEnabled, value -> settings.attackEnabled = value);
-                toggle("Usar", settings.useEnabled, value -> settings.useEnabled = value);
-                toggle("Mantener uso", settings.holdUse, value -> settings.holdUse = value);
-                seconds("Intervalo de acción (s)", settings.actionIntervalTicks, value -> settings.actionIntervalTicks = value);
-                toggle("Apagado automático", settings.shutdownEnabled, value -> settings.shutdownEnabled = value);
-                seconds("Apagar tras (s)", settings.shutdownAfterTicks, value -> settings.shutdownAfterTicks = value);
+                toggle("attack", settings.attackEnabled, value -> settings.attackEnabled = value);
+                toggle("use", settings.useEnabled, value -> settings.useEnabled = value);
+                toggle("hold_use", settings.holdUse, value -> settings.holdUse = value);
+                seconds("action_interval", settings.actionIntervalTicks, value -> settings.actionIntervalTicks = value);
+                toggle("auto_shutdown", settings.shutdownEnabled, value -> settings.shutdownEnabled = value);
+                seconds("shutdown_after", settings.shutdownAfterTicks, value -> settings.shutdownAfterTicks = value);
             }
             case MOVEMENT -> {
-                toggle("Mover", settings.movementEnabled, value -> settings.movementEnabled = value);
-                addRenderableWidget(CycleButton.<MovementPattern>builder(
-                        pattern -> Component.literal(pattern.label()), settings.movementPattern)
+                toggle("move", settings.movementEnabled, value -> settings.movementEnabled = value);
+                addRenderableWidget(Compat.<MovementPattern>cycle(
+                        MovementPattern::label, settings.movementPattern)
                         .withValues(MovementPattern.values())
-                        .create(left, nextY(), panelWidth, 20, Component.literal("Patrón"), (button, pattern) -> {
+                        .create(left, nextY(), panelWidth, 20, Lang.tr("option.pattern"), (button, pattern) -> {
                             settings.movementPattern = pattern;
                             store.save();
                         }));
-                seconds("Duración del paso (s)", settings.stepTicks, value -> settings.stepTicks = value);
-                seconds("Cuadrado cada (s)", settings.movementIntervalTicks, value -> settings.movementIntervalTicks = value);
-                toggle("Agacharse al mover", settings.sneakWhileMoving, value -> settings.sneakWhileMoving = value);
-                decimal("Desvío máximo (bloques)", config.maxDriftBlocks, 0.1, 16.0,
+                seconds("step", settings.stepTicks, value -> settings.stepTicks = value);
+                seconds("square_every", settings.movementIntervalTicks, value -> settings.movementIntervalTicks = value);
+                toggle("sneak_moving", settings.sneakWhileMoving, value -> settings.sneakWhileMoving = value);
+                decimal("max_drift", config.maxDriftBlocks, 0.1, 16.0,
                         value -> config.maxDriftBlocks = value);
             }
             case EXTRA -> {
-                toggle("Saltar", settings.jumpEnabled, value -> settings.jumpEnabled = value);
-                seconds("Saltar cada (s)", settings.jumpIntervalTicks, value -> settings.jumpIntervalTicks = value);
-                toggle("Mostrar recuadro", config.showHud, value -> config.showHud = value);
+                toggle("jump", settings.jumpEnabled, value -> settings.jumpEnabled = value);
+                seconds("jump_every", settings.jumpIntervalTicks, value -> settings.jumpIntervalTicks = value);
+                toggle("show_hud", config.showHud, value -> config.showHud = value);
             }
             case AFK -> {
-                toggle("Maniobras anti-AFK", config.antiAfkEnabled, value -> config.antiAfkEnabled = value);
-                toggle("Mover la cámara", config.antiAfkCamera, value -> config.antiAfkCamera = value);
-                toggle("Mover el personaje", config.antiAfkMovement, value -> config.antiAfkMovement = value);
-                toggle("Saltar", config.antiAfkJump, value -> config.antiAfkJump = value);
-                toggle("Agacharse", config.antiAfkSneak, value -> config.antiAfkSneak = value);
-                decimal("Maniobras mínimo (s)", config.antiAfkMinTicks / 20.0,
+                toggle("anti_afk", config.antiAfkEnabled, value -> config.antiAfkEnabled = value);
+                toggle("camera", config.antiAfkCamera, value -> config.antiAfkCamera = value);
+                toggle("character", config.antiAfkMovement, value -> config.antiAfkMovement = value);
+                toggle("jump", config.antiAfkJump, value -> config.antiAfkJump = value);
+                toggle("sneak", config.antiAfkSneak, value -> config.antiAfkSneak = value);
+                decimal("anti_min", config.antiAfkMinTicks / 20.0,
                         () -> 1.0, () -> config.antiAfkMaxTicks / 20.0,
                         value -> config.antiAfkMinTicks = (int) Math.round(value * 20.0));
-                decimal("Maniobras máximo (s)", config.antiAfkMaxTicks / 20.0,
+                decimal("anti_max", config.antiAfkMaxTicks / 20.0,
                         () -> config.antiAfkMinTicks / 20.0, () -> 86400.0,
                         value -> config.antiAfkMaxTicks = (int) Math.round(value * 20.0));
             }
             case ITEMS -> {
-                toggle("Comer automáticamente", config.autoEatEnabled, value -> config.autoEatEnabled = value);
-                choice("Ranura de la comida", config.foodSlot, slot -> String.valueOf(slot),
+                toggle("auto_eat", config.autoEatEnabled, value -> config.autoEatEnabled = value);
+                choice("food_slot", config.foodSlot, slot -> Component.literal(String.valueOf(slot)),
                         value -> config.foodSlot = value, 1, 2, 3, 4, 5, 6, 7, 8, 9);
-                choice("Comer al bajar a", config.eatAtHunger, points -> points / 2 + " muslos",
+                choice("eat_at", config.eatAtHunger, points -> Lang.tr("eat_value", points / 2),
                         value -> config.eatAtHunger = value, 6, 8, 10, 12, 14, 16, 18);
-                toggle("Reparar con Mending", config.autoMendEnabled, value -> config.autoMendEnabled = value);
+                toggle("mend", config.autoMendEnabled, value -> config.autoMendEnabled = value);
             }
             case REJOIN -> {
-                toggle("Reingresar automáticamente", config.rejoinEnabled, value -> config.rejoinEnabled = value);
-                line("IP del servidor", config.rejoinAddress, 128, value -> true,
+                toggle("rejoin", config.rejoinEnabled, value -> config.rejoinEnabled = value);
+                line("rejoin_ip", config.rejoinAddress, 128, value -> true,
                         value -> config.rejoinAddress = value);
-                line("Reinicio del servidor (HH:MM)", config.rejoinRestartTime, 5,
-                        value -> value.isBlank() || Reconnector.parseRestartTime(value).isPresent(),
-                        value -> config.rejoinRestartTime = value);
-                number("Entrar tras el reinicio (min)", config.rejoinRestartWaitMinutes, 0, 720,
-                        value -> config.rejoinRestartWaitMinutes = value);
-                number("Espera tras expulsión (s)", config.rejoinDelaySeconds, 5, 3600,
+                number("rejoin_delay", config.rejoinDelaySeconds, 5, 3600,
                         value -> config.rejoinDelaySeconds = value);
-                number("Intentos (0 = sin límite)", config.rejoinAttempts, 0, 100000,
+                number("rejoin_attempts", config.rejoinAttempts, 0, 100000,
                         value -> config.rejoinAttempts = value);
-                toggle("Activar solo en el mismo sitio", config.rejoinSameSpot, value -> config.rejoinSameSpot = value);
+                toggle("rejoin_same_spot", config.rejoinSameSpot, value -> config.rejoinSameSpot = value);
+            }
+            case ALERTS -> {
+                toggle("alert_sound", config.alertSound, value -> config.alertSound = value);
+                toggle("alert_webhook", config.alertWebhookEnabled, value -> config.alertWebhookEnabled = value);
+                webhookRow(config);
+                toggle("nearby", config.stopOnNearbyPlayer, value -> config.stopOnNearbyPlayer = value);
+                decimal("nearby_radius", config.nearbyPlayerRadius, 2.0, 128.0,
+                        value -> config.nearbyPlayerRadius = value);
+                toggle("nearby_disconnect", config.nearbyDisconnect, value -> config.nearbyDisconnect = value);
+                line("nearby_ignored", config.nearbyIgnored, 120, value -> true,
+                        value -> config.nearbyIgnored = value);
             }
             case SAFETY -> {
-                toggle("Vida baja", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
-                decimal("Vida mínima (puntos)", config.healthThreshold, 0.5, 20.0,
+                toggle("low_health", config.stopOnLowHealth, value -> config.stopOnLowHealth = value);
+                decimal("min_health", config.healthThreshold, 0.5, 20.0,
                         value -> config.healthThreshold = value);
-                toggle("Durabilidad baja", config.stopOnLowDurability, value -> config.stopOnLowDurability = value);
-                toggle("Detener al desconectar", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
-                toggle("Cambio de dimensión", config.stopOnDimensionChange, value -> config.stopOnDimensionChange = value);
-                toggle("Desvío de posición", config.stopOnDrift, value -> config.stopOnDrift = value);
-                toggle("Reaparecer y volver", config.respawnAndBack, value -> config.respawnAndBack = value);
+                toggle("low_durability", config.stopOnLowDurability, value -> config.stopOnLowDurability = value);
+                toggle("stop_disconnect", config.stopOnDisconnect, value -> config.stopOnDisconnect = value);
+                toggle("dimension", config.stopOnDimensionChange, value -> config.stopOnDimensionChange = value);
+                toggle("drift", config.stopOnDrift, value -> config.stopOnDrift = value);
+                toggle("respawn", config.respawnAndBack, value -> config.respawnAndBack = value);
             }
         }
 
         int footerY = height - 24;
-        addRenderableWidget(Button.builder(Component.literal("Iniciar"), button -> {
+        addRenderableWidget(Button.builder(Lang.tr("start"), button -> {
             engine.start(minecraft);
             if (engine.state() == BotEngine.State.RUNNING) {
-                minecraft.gui.setScreen(null);
+                Compat.setScreen(minecraft, null);
             }
         }).bounds(left, footerY, (panelWidth - 4) / 2, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Detener"), button -> engine.stopManually(minecraft))
+        addRenderableWidget(Button.builder(Lang.tr("stop"), button -> engine.stopManually(minecraft))
                 .bounds(left + (panelWidth - 4) / 2 + 4, footerY, (panelWidth - 4) / 2, 20).build());
+        addRenderableWidget(profileDropdown);
+    }
+
+    @Override
+    public Optional<GuiEventListener> getChildAt(double mouseX, double mouseY) {
+        if (profileDropdown.isOpen() && profileDropdown.isMouseOver(mouseX, mouseY)) {
+            return Optional.of(profileDropdown);
+        }
+        return super.getChildAt(mouseX, mouseY);
+    }
+
+    private void label(String key, int y) {
+        StringWidget text = new StringWidget(Lang.tr("option." + key), font);
+        text.setPosition(left + 4, y + 6);
+        addRenderableWidget(text);
     }
 
     private int nextY() {
-        return page == Page.SAFETY || page == Page.AFK || page == Page.REJOIN ? 75 + row++ * 20 : 79 + row++ * 21;
+        return page == Page.SAFETY || page == Page.AFK || page == Page.REJOIN || page == Page.ALERTS ? 75 + row++ * 20 : 79 + row++ * 21;
     }
 
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {
         int panelWidth = width - left * 2;
         addRenderableWidget(CycleButton.onOffBuilder(initial)
-                .create(left, nextY(), panelWidth, 20, Component.literal(label), (button, value) -> {
+                .create(left, nextY(), panelWidth, 20, Lang.tr("option." + label), (button, value) -> {
                     update.accept(value);
                     store.save();
                 }));
     }
 
-    private void choice(String label, int initial, IntFunction<String> text, Consumer<Integer> update,
+    private void webhookRow(BotConfig config) {
+        int y = nextY();
+        label("alert_webhook_url", y);
+        int panelWidth = width - left * 2;
+        int testWidth = 48;
+        int fieldLeft = left + panelWidth / 3;
+        EditBox field = new EditBox(font, fieldLeft, y, left + panelWidth - testWidth - 4 - fieldLeft, 20,
+                Lang.tr("option.alert_webhook_url"));
+        field.setMaxLength(200);
+        field.setValue(config.alertWebhookUrl);
+        field.setResponder(text -> {
+            boolean accepted = Alerts.validWebhook(text.strip());
+            field.setTextColor(accepted ? 0xFFE0E0E0 : 0xFFFF7777);
+            if (accepted) {
+                config.alertWebhookUrl = text.strip();
+                store.save();
+            }
+        });
+        addRenderableWidget(field);
+        addRenderableWidget(Button.builder(Lang.tr("alert.test"),
+                button -> engine.alerts().test(minecraft, config))
+                .bounds(left + panelWidth - testWidth, y, testWidth, 20).build());
+    }
+
+    private void choice(String label, int initial, IntFunction<Component> text, Consumer<Integer> update,
                         Integer... values) {
         int panelWidth = width - left * 2;
-        addRenderableWidget(CycleButton.<Integer>builder(value -> Component.literal(text.apply(value)), initial)
+        addRenderableWidget(Compat.<Integer>cycle(value -> text.apply(value), initial)
                 .withValues(values)
-                .create(left, nextY(), panelWidth, 20, Component.literal(label), (button, value) -> {
+                .create(left, nextY(), panelWidth, 20, Lang.tr("option." + label), (button, value) -> {
                     update.accept(value);
                     store.save();
                 }));
@@ -186,10 +233,10 @@ public final class AfkScreen extends Screen {
 
     private void line(String label, String initial, int maxLength, Predicate<String> valid, Consumer<String> update) {
         int y = nextY();
-        numericLabels.add(new NumericLabel(label, y + 6));
+        label(label, y);
         int panelWidth = width - left * 2;
         int fieldWidth = maxLength > 12 ? panelWidth / 2 : 86;
-        EditBox field = new EditBox(font, left + panelWidth - fieldWidth, y, fieldWidth, 20, Component.literal(label));
+        EditBox field = new EditBox(font, left + panelWidth - fieldWidth, y, fieldWidth, 20, Lang.tr("option." + label));
         field.setMaxLength(maxLength);
         field.setValue(initial);
         field.setResponder(text -> {
@@ -213,9 +260,9 @@ public final class AfkScreen extends Screen {
 
     private void decimal(String label, double initial, DoubleSupplier min, DoubleSupplier max, Consumer<Double> update) {
         int y = nextY();
-        numericLabels.add(new NumericLabel(label, y + 6));
+        label(label, y);
         int panelWidth = width - left * 2;
-        EditBox field = new EditBox(font, left + panelWidth - 86, y, 86, 20, Component.literal(label));
+        EditBox field = new EditBox(font, left + panelWidth - 86, y, 86, 20, Lang.tr("option." + label));
         field.setMaxLength(12);
         field.setValue(String.format(Locale.ROOT, "%.2f", initial));
         field.setResponder(text -> {
@@ -235,23 +282,17 @@ public final class AfkScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
-        graphics.centeredText(font, title, width / 2, 9, 0xFFFFFFFF);
-        for (NumericLabel label : numericLabels) {
-            graphics.text(font, label.text(), left + 4, label.y(), 0xFFE0E0E0);
-        }
+    public boolean shouldCloseOnEsc() {
+        return !profileDropdown.isOpen();
     }
 
-    private record NumericLabel(String text, int y) { }
-
     private enum Page {
-        ACTIONS("Acciones"), MOVEMENT("Mover"), EXTRA("Extra"), ITEMS("Objetos"), AFK("Anti-AFK"), REJOIN("Reingreso"), SAFETY("Seguridad");
+        ACTIONS("actions"), MOVEMENT("movement"), EXTRA("extra"), ITEMS("items"), AFK("antiafk"), REJOIN("rejoin"), ALERTS("alerts"), SAFETY("safety");
 
-        private final String label;
+        private final String key;
 
-        Page(String label) {
-            this.label = label;
+        Page(String key) {
+            this.key = key;
         }
     }
 }
