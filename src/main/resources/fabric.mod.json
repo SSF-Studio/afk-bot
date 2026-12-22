@@ -5,11 +5,11 @@
   "name": "AFK Bot",
   "description": "Client-side mod that automates your own player's actions so your farms keep running and you do not get kicked for being idle.",
   "authors": [
-    "Santiago Santofimio"
+    "SSF Studio"
   ],
   "contact": {
-    "sources": "https://github.com/santiagosantofimio/afk-bot",
-    "issues": "https://github.com/santiagosantofimio/afk-bot/issues"
+    "sources": "https://github.com/SSF-Studio/afk-bot",
+    "issues": "https://github.com/SSF-Studio/afk-bot/issues"
   },
   "license": "MIT",
   "icon": "afkbot.png",
