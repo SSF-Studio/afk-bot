@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Profil aus der Zwischenablage importieren",
   "afkbot.profiles.exported": "Profil in die Zwischenablage kopiert",
   "afkbot.profiles.imported": "Importiert: %s",
-  "afkbot.profiles.import_invalid": "Die Zwischenablage enthält kein gültiges Profil"
+  "afkbot.profiles.import_invalid": "Die Zwischenablage enthält kein gültiges Profil",
+  "afkbot.option.inventory_alert": "Inventar-Warnung",
+  "afkbot.option.inventory_free": "Freie Plätze für Warnung",
+  "afkbot.option.inventory_stop": "Stopp bei vollem Inventar",
+  "afkbot.option.alert_mention": "Erwähnungs-Alarm",
+  "afkbot.option.mention_words": "Überwachte Wörter",
+  "afkbot.option.alert_summary": "Sitzungsübersicht",
+  "afkbot.alert.inventory": "Inventar fast voll: %s freie Plätze",
+  "afkbot.alert.mention": "Im Chat erwähnt: %s",
+  "afkbot.alert.private": "Private Nachricht: %s",
+  "afkbot.alert.summary": "Mahlzeiten: %s · Reparaturen: %s · Manöver: %s",
+  "afkbot.stop.inventory": "Inventar fast voll (%s freie Plätze)",
+  "afkbot.hud.inventory": "Inventar fast voll"
 }

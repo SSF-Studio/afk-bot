@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Profili panodan içe aktar",
   "afkbot.profiles.exported": "Profil panoya kopyalandı",
   "afkbot.profiles.imported": "İçe aktarıldı: %s",
-  "afkbot.profiles.import_invalid": "Panoda geçerli bir profil yok"
+  "afkbot.profiles.import_invalid": "Panoda geçerli bir profil yok",
+  "afkbot.option.inventory_alert": "Envanter uyarısı",
+  "afkbot.option.inventory_free": "Uyarı için boş yuva",
+  "afkbot.option.inventory_stop": "Dolarsa dur",
+  "afkbot.option.alert_mention": "Bahsedilme uyarısı",
+  "afkbot.option.mention_words": "İzlenecek kelimeler",
+  "afkbot.option.alert_summary": "Oturum özeti",
+  "afkbot.alert.inventory": "Envanter neredeyse dolu: %s boş yuva",
+  "afkbot.alert.mention": "Sohbette senden bahsedildi: %s",
+  "afkbot.alert.private": "Özel mesaj: %s",
+  "afkbot.alert.summary": "Yemek: %s · Onarım: %s · Manevra: %s",
+  "afkbot.stop.inventory": "Envanter neredeyse dolu (%s boş yuva)",
+  "afkbot.hud.inventory": "Envanter neredeyse dolu"
 }

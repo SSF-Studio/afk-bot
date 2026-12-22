@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Importar perfil del portapapeles",
   "afkbot.profiles.exported": "Perfil copiado al portapapeles",
   "afkbot.profiles.imported": "Importado: %s",
-  "afkbot.profiles.import_invalid": "El portapapeles no tiene un perfil válido"
+  "afkbot.profiles.import_invalid": "El portapapeles no tiene un perfil válido",
+  "afkbot.option.inventory_alert": "Aviso de inventario",
+  "afkbot.option.inventory_free": "Huecos libres para avisar",
+  "afkbot.option.inventory_stop": "Parar si se llena",
+  "afkbot.option.alert_mention": "Aviso por mención",
+  "afkbot.option.mention_words": "Palabras a vigilar",
+  "afkbot.option.alert_summary": "Resumen de sesión",
+  "afkbot.alert.inventory": "Inventario casi lleno: %s huecos libres",
+  "afkbot.alert.mention": "Te mencionaron: %s",
+  "afkbot.alert.private": "Mensaje privado: %s",
+  "afkbot.alert.summary": "Comidas: %s · Reparaciones: %s · Maniobras: %s",
+  "afkbot.stop.inventory": "Inventario casi lleno (%s huecos libres)",
+  "afkbot.hud.inventory": "Inventario casi lleno"
 }

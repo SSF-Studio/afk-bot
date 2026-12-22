@@ -21,6 +21,7 @@ public final class MendRotator {
 
     private Phase phase = Phase.IDLE;
     private int ticks;
+    private int repairs;
     private int retryTicks;
     private int workSlot;
     private int previousSlot;
@@ -32,6 +33,10 @@ public final class MendRotator {
 
     public boolean active() {
         return phase != Phase.IDLE;
+    }
+
+    public int repairs() {
+        return repairs;
     }
 
     public Component warning() {
@@ -99,6 +104,9 @@ public final class MendRotator {
             }
             ItemStack result = taking ? player.getOffhandItem() : player.getInventory().getItem(workSlot);
             if (result.getItem() == workItem) {
+                if (!taking) {
+                    repairs++;
+                }
                 repairing = taking ? workItem : null;
                 homeSlot = taking ? workSlot : -1;
                 finish(player);

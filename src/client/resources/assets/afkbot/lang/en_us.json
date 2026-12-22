@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Import profile from clipboard",
   "afkbot.profiles.exported": "Profile copied to clipboard",
   "afkbot.profiles.imported": "Imported: %s",
-  "afkbot.profiles.import_invalid": "The clipboard has no valid profile"
+  "afkbot.profiles.import_invalid": "The clipboard has no valid profile",
+  "afkbot.option.inventory_alert": "Inventory alert",
+  "afkbot.option.inventory_free": "Free slots that trigger it",
+  "afkbot.option.inventory_stop": "Stop on full inventory",
+  "afkbot.option.alert_mention": "Mention alert",
+  "afkbot.option.mention_words": "Words to watch",
+  "afkbot.option.alert_summary": "Session summary",
+  "afkbot.alert.inventory": "Inventory almost full: %s free slots",
+  "afkbot.alert.mention": "Chat mention: %s",
+  "afkbot.alert.private": "Private message: %s",
+  "afkbot.alert.summary": "Meals: %s · Repairs: %s · Maneuvers: %s",
+  "afkbot.stop.inventory": "Inventory almost full (%s free slots)",
+  "afkbot.hud.inventory": "Inventory almost full"
 }

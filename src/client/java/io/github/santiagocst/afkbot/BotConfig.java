@@ -38,6 +38,12 @@ public final class BotConfig {
     public double nearbyPlayerRadius = 16.0;
     public boolean nearbyDisconnect;
     public String nearbyIgnored = "";
+    public boolean alertMention;
+    public String mentionWords = "-> me";
+    public boolean alertSummary = true;
+    public boolean inventoryAlert;
+    public int inventoryFreeSlots = 3;
+    public boolean inventoryStop;
 
     public BotConfig() {
         profiles.add(Profile.factory("mobs", ProfileSettings.mobs()));

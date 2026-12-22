@@ -77,6 +77,13 @@ public final class ConfigStore {
             config.nearbyDisconnect = bool(root, "nearbyDisconnect", config.nearbyDisconnect);
             String ignored = text(root, "nearbyIgnored", "");
             config.nearbyIgnored = ignored.length() > 120 ? ignored.substring(0, 120) : ignored;
+            config.alertMention = bool(root, "alertMention", config.alertMention);
+            String words = text(root, "mentionWords", config.mentionWords);
+            config.mentionWords = words.length() > 120 ? words.substring(0, 120) : words;
+            config.alertSummary = bool(root, "alertSummary", config.alertSummary);
+            config.inventoryAlert = bool(root, "inventoryAlert", config.inventoryAlert);
+            config.inventoryFreeSlots = whole(root, "inventoryFreeSlots", config.inventoryFreeSlots, 0, 35);
+            config.inventoryStop = bool(root, "inventoryStop", config.inventoryStop);
             readProfiles(root);
         } catch (IOException | RuntimeException exception) {
             AfkBotClient.LOGGER.warn("Corrupt config; using defaults: {}", path, exception);
@@ -171,6 +178,12 @@ public final class ConfigStore {
         config.nearbyPlayerRadius = defaults.nearbyPlayerRadius;
         config.nearbyDisconnect = defaults.nearbyDisconnect;
         config.nearbyIgnored = defaults.nearbyIgnored;
+        config.alertMention = defaults.alertMention;
+        config.mentionWords = defaults.mentionWords;
+        config.alertSummary = defaults.alertSummary;
+        config.inventoryAlert = defaults.inventoryAlert;
+        config.inventoryFreeSlots = defaults.inventoryFreeSlots;
+        config.inventoryStop = defaults.inventoryStop;
     }
 
     public void save() {
@@ -208,6 +221,12 @@ public final class ConfigStore {
         root.addProperty("nearbyPlayerRadius", config.nearbyPlayerRadius);
         root.addProperty("nearbyDisconnect", config.nearbyDisconnect);
         root.addProperty("nearbyIgnored", config.nearbyIgnored);
+        root.addProperty("alertMention", config.alertMention);
+        root.addProperty("mentionWords", config.mentionWords);
+        root.addProperty("alertSummary", config.alertSummary);
+        root.addProperty("inventoryAlert", config.inventoryAlert);
+        root.addProperty("inventoryFreeSlots", config.inventoryFreeSlots);
+        root.addProperty("inventoryStop", config.inventoryStop);
         JsonArray profiles = new JsonArray();
         for (Profile profile : config.profiles) {
             JsonObject entry = profile.settings().toJson();

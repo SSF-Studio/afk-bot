@@ -17,6 +17,7 @@ public final class AutoEater {
 
     private Phase phase = Phase.IDLE;
     private int ticks;
+    private int meals;
     private int retryTicks;
     private int foodSlot;
     private int previousSlot;
@@ -25,6 +26,10 @@ public final class AutoEater {
 
     public boolean active() {
         return phase != Phase.IDLE;
+    }
+
+    public int meals() {
+        return meals;
     }
 
     public Component warning() {
@@ -95,6 +100,7 @@ public final class AutoEater {
             if (hunger <= hungerBefore) {
                 warn(Lang.tr("warn.eat_failed"));
             } else {
+                meals++;
                 AfkBotClient.LOGGER.info("AFK Bot: ate; hunger from {} to {}", hungerBefore, hunger);
             }
         }

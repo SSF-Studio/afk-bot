@@ -20,6 +20,7 @@ import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 public final class BotEngine {
     private static final SystemToast.SystemToastId STOP_TOAST = new SystemToast.SystemToastId(10000L);
@@ -28,6 +29,9 @@ public final class BotEngine {
     private static final int BACK_TIMEOUT_TICKS = 400;
     private static final int RECOVERY_COOLDOWN_TICKS = 2400;
     private static final int NEARBY_CONFIRM_TICKS = 5;
+    private static final int INVENTORY_CHECK_TICKS = 20;
+    private static final int INVENTORY_SLOTS = 36;
+    private static final int MAX_CHAT_LENGTH = 300;
     private static long playerTeleportCount;
 
     public enum State { STOPPED, RUNNING, PAUSED }
@@ -73,6 +77,10 @@ public final class BotEngine {
     private Component recoveryStatus = Component.empty();
     private long recoveryNoticeUntil;
     private int nearbyTicks;
+    private int maneuvers;
+    private int mealsBefore;
+    private int repairsBefore;
+    private boolean inventoryWarned;
     private String ignoredSource = "";
     private Set<String> ignoredNames = Set.of();
 
@@ -244,6 +252,13 @@ public final class BotEngine {
             return;
         }
 
+        if ((config.inventoryAlert || config.inventoryStop) && elapsedTicks % INVENTORY_CHECK_TICKS == 0) {
+            checkInventory(client, config);
+            if (state != State.RUNNING) {
+                return;
+            }
+        }
+
         if (config.antiAfkEnabled && ManeuverEngine.hasActions(config)) {
             boolean canStart = !ManeuverEngine.needsGround(config)
                     || client.player.onGround() && !client.player.isPassenger();
@@ -266,6 +281,7 @@ public final class BotEngine {
                         resetMovementPhase(settings);
                     }
                     maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
+                    maneuvers++;
                     AfkBotClient.LOGGER.info("AFK Bot: maneuver finished; profile resumed");
                 }
                 return;
@@ -313,6 +329,47 @@ public final class BotEngine {
                 nextActionAt = actionTicks + maneuver.jitteredActionInterval(settings.actionIntervalTicks);
             }
         }
+    }
+
+    private void checkInventory(Minecraft client, BotConfig config) {
+        int free = 0;
+        for (int slot = 0; slot < INVENTORY_SLOTS; slot++) {
+            if (client.player.getInventory().getItem(slot).isEmpty()) {
+                free++;
+            }
+        }
+        if (free > config.inventoryFreeSlots) {
+            inventoryWarned = false;
+            return;
+        }
+        if (config.inventoryStop) {
+            stop(client, Lang.tr("stop.inventory", free));
+            return;
+        }
+        if (!inventoryWarned) {
+            inventoryWarned = true;
+            Component message = Lang.tr("alert.inventory", free);
+            AfkBotClient.LOGGER.warn("AFK Bot: {}", message.getString());
+            Compat.toast(client, STOP_TOAST, Component.literal("AFK Bot"), message);
+            alerts.notice(client, config, message);
+        }
+    }
+
+    public void onChat(Component shown, Component content, UUID sender, boolean direct) {
+        BotConfig config = store.config();
+        Minecraft client = Minecraft.getInstance();
+        if (state != State.RUNNING || !config.alertMention || client.player == null
+                || client.player.getUUID().equals(sender)) {
+            return;
+        }
+        if (!direct && !Mentions.matches(content.getString(), client.getUser().getName(), config.mentionWords)) {
+            return;
+        }
+        String text = shown.getString().replaceAll("§.", "");
+        if (text.length() > MAX_CHAT_LENGTH) {
+            text = text.substring(0, MAX_CHAT_LENGTH);
+        }
+        alerts.mention(client, config, Lang.tr(direct ? "alert.private" : "alert.mention", text));
     }
 
     private String nearbyPlayerName(Minecraft client, BotConfig config) {
@@ -419,8 +476,14 @@ public final class BotEngine {
             return;
         }
         long elapsedBefore = elapsedTicks;
+        int maneuversDone = maneuvers;
+        int mealsStart = mealsBefore;
+        int repairsStart = repairsBefore;
         start(client);
         elapsedTicks = elapsedBefore;
+        maneuvers = maneuversDone;
+        mealsBefore = mealsStart;
+        repairsBefore = repairsStart;
         BotConfig config = store.config();
         if (config.antiAfkEnabled) {
             maneuver.schedule(elapsedTicks, config.antiAfkMinTicks, config.antiAfkMaxTicks);
@@ -695,6 +758,11 @@ public final class BotEngine {
     }
 
     public void openMenu(Minecraft client) {
+        suspendForMenu(client);
+        Compat.setScreen(client, new AfkScreen(store, this, null));
+    }
+
+    public void suspendForMenu(Minecraft client) {
         resumeAfterRecovery = false;
         reconnector.disarm();
         if (recoveryPhase != RecoveryPhase.IDLE) {
@@ -705,7 +773,6 @@ public final class BotEngine {
         } else {
             releaseKeys();
         }
-        Compat.setScreen(client, new AfkScreen(store, this));
     }
 
     public void start(Minecraft client) {
@@ -714,6 +781,10 @@ public final class BotEngine {
             return;
         }
         nearbyTicks = 0;
+        maneuvers = 0;
+        mealsBefore = eater.meals();
+        repairsBefore = mender.repairs();
+        inventoryWarned = false;
         releaseKeys();
         restorePauseSetting(client);
         reconnector.arm(client);
@@ -791,7 +862,9 @@ public final class BotEngine {
         Compat.toast(client, STOP_TOAST, Lang.tr("toast.stopped"), reason);
         if (alert) {
             float health = client.player != null ? client.player.getHealth() : 0.0F;
-            alerts.stopped(client, store.config(), reason, activeProfile.name(), formatElapsed(), health);
+            Component summary = store.config().alertSummary ? Lang.tr("alert.summary",
+                    eater.meals() - mealsBefore, mender.repairs() - repairsBefore, maneuvers) : null;
+            alerts.stopped(client, store.config(), reason, activeProfile.name(), formatElapsed(), health, summary);
         }
     }
 
@@ -855,6 +928,9 @@ public final class BotEngine {
         }
         if (!mender.warning().getString().isEmpty()) {
             return mender.warning();
+        }
+        if (inventoryWarned && store.config().inventoryAlert) {
+            return Lang.tr("hud.inventory");
         }
         MutableComponent text = Lang.tr("hud.active");
         if (store.config().autoEatEnabled && client.player != null) {

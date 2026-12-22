@@ -13,7 +13,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 public final class Alerts {
@@ -25,9 +27,11 @@ public final class Alerts {
     private static final Set<String> WEBHOOK_HOSTS = Set.of(
             "discord.com", "discordapp.com", "ptb.discord.com", "canary.discord.com");
 
+    private enum Channel { STOP, NOTICE, CHAT }
+
+    private final Map<Channel, Long> lastSent = new EnumMap<>(Channel.class);
     private HttpClient http;
     private long ticks;
-    private long lastWebhookTick = Long.MIN_VALUE;
     private int alarmStep = -1;
     private int alarmWait;
 
@@ -64,15 +68,28 @@ public final class Alerts {
     }
 
     public void stopped(Minecraft client, BotConfig config, Component reason, String profile, String elapsed,
-                        float health) {
+                        float health, Component summary) {
         sound(config);
-        webhook(config, Lang.tr("alert.webhook_stopped", reason, profile, elapsed,
-                String.format(Locale.ROOT, "%.1f", health)).getString(), false);
+        String text = Lang.tr("alert.webhook_stopped", reason, profile, elapsed,
+                String.format(Locale.ROOT, "%.1f", health)).getString();
+        webhook(config, summary == null ? text : text + "\n" + summary.getString(), Channel.STOP);
     }
 
     public void notice(Minecraft client, BotConfig config, Component message) {
         sound(config);
-        webhook(config, Lang.tr("alert.webhook_notice", message).getString(), false);
+        webhook(config, Lang.tr("alert.webhook_notice", message).getString(), Channel.NOTICE);
+    }
+
+    public void mention(Minecraft client, BotConfig config, Component message) {
+        Long last = lastSent.get(Channel.CHAT);
+        if (last != null && ticks - last < WEBHOOK_COOLDOWN_TICKS) {
+            return;
+        }
+        sound(config);
+        Compat.toast(client, TOAST, Component.literal("AFK Bot"), message);
+        AfkBotClient.LOGGER.info("AFK Bot: chat alert raised");
+        webhook(config, Lang.tr("alert.webhook_notice", message).getString(), Channel.CHAT);
+        lastSent.put(Channel.CHAT, ticks);
     }
 
     public void test(Minecraft client, BotConfig config) {
@@ -81,7 +98,7 @@ public final class Alerts {
             Compat.toast(client, TOAST, Component.literal("AFK Bot"), Lang.tr("alert.test_missing"));
             return;
         }
-        webhook(config, Lang.tr("alert.webhook_test").getString(), true);
+        webhook(config, Lang.tr("alert.webhook_test").getString(), null);
         Compat.toast(client, TOAST, Component.literal("AFK Bot"), Lang.tr("alert.test_sent"));
     }
 
@@ -92,15 +109,18 @@ public final class Alerts {
         }
     }
 
-    private void webhook(BotConfig config, String text, boolean force) {
-        if (!force && !config.alertWebhookEnabled || config.alertWebhookUrl.isEmpty()
+    private void webhook(BotConfig config, String text, Channel channel) {
+        if (channel != null && !config.alertWebhookEnabled || config.alertWebhookUrl.isEmpty()
                 || !validWebhook(config.alertWebhookUrl)) {
             return;
         }
-        if (!force && ticks - lastWebhookTick < WEBHOOK_COOLDOWN_TICKS) {
-            return;
+        if (channel != null) {
+            Long last = lastSent.get(channel);
+            if (last != null && ticks - last < WEBHOOK_COOLDOWN_TICKS) {
+                return;
+            }
+            lastSent.put(channel, ticks);
         }
-        lastWebhookTick = ticks;
         JsonObject mentions = new JsonObject();
         mentions.add("parse", new JsonArray());
         JsonObject body = new JsonObject();

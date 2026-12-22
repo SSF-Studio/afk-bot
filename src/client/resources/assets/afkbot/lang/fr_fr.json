@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Importer un profil du presse-papiers",
   "afkbot.profiles.exported": "Profil copié dans le presse-papiers",
   "afkbot.profiles.imported": "Importé : %s",
-  "afkbot.profiles.import_invalid": "Le presse-papiers ne contient aucun profil valide"
+  "afkbot.profiles.import_invalid": "Le presse-papiers ne contient aucun profil valide",
+  "afkbot.option.inventory_alert": "Alerte d'inventaire",
+  "afkbot.option.inventory_free": "Cases libres pour alerter",
+  "afkbot.option.inventory_stop": "Arrêt si plein",
+  "afkbot.option.alert_mention": "Alerte de mention",
+  "afkbot.option.mention_words": "Mots à surveiller",
+  "afkbot.option.alert_summary": "Résumé de session",
+  "afkbot.alert.inventory": "Inventaire presque plein : %s cases libres",
+  "afkbot.alert.mention": "Vous avez été mentionné : %s",
+  "afkbot.alert.private": "Message privé : %s",
+  "afkbot.alert.summary": "Repas : %s · Réparations : %s · Manœuvres : %s",
+  "afkbot.stop.inventory": "Inventaire presque plein (%s cases libres)",
+  "afkbot.hud.inventory": "Inventaire presque plein"
 }

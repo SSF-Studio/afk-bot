@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Importa profilo dagli appunti",
   "afkbot.profiles.exported": "Profilo copiato negli appunti",
   "afkbot.profiles.imported": "Importato: %s",
-  "afkbot.profiles.import_invalid": "Gli appunti non contengono un profilo valido"
+  "afkbot.profiles.import_invalid": "Gli appunti non contengono un profilo valido",
+  "afkbot.option.inventory_alert": "Avviso inventario",
+  "afkbot.option.inventory_free": "Slot liberi per avvisare",
+  "afkbot.option.inventory_stop": "Ferma se pieno",
+  "afkbot.option.alert_mention": "Avviso di menzione",
+  "afkbot.option.mention_words": "Parole da controllare",
+  "afkbot.option.alert_summary": "Riepilogo sessione",
+  "afkbot.alert.inventory": "Inventario quasi pieno: %s slot liberi",
+  "afkbot.alert.mention": "Sei stato menzionato: %s",
+  "afkbot.alert.private": "Messaggio privato: %s",
+  "afkbot.alert.summary": "Pasti: %s · Riparazioni: %s · Manovre: %s",
+  "afkbot.stop.inventory": "Inventario quasi pieno (%s slot liberi)",
+  "afkbot.hud.inventory": "Inventario quasi pieno"
 }

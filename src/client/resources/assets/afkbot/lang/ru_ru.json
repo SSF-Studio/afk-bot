@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Импортировать профиль из буфера обмена",
   "afkbot.profiles.exported": "Профиль скопирован в буфер обмена",
   "afkbot.profiles.imported": "Импортировано: %s",
-  "afkbot.profiles.import_invalid": "В буфере обмена нет корректного профиля"
+  "afkbot.profiles.import_invalid": "В буфере обмена нет корректного профиля",
+  "afkbot.option.inventory_alert": "Оповещение об инвентаре",
+  "afkbot.option.inventory_free": "Свободных ячеек для сигнала",
+  "afkbot.option.inventory_stop": "Стоп при полном инвентаре",
+  "afkbot.option.alert_mention": "Оповещать об упоминании",
+  "afkbot.option.mention_words": "Отслеживаемые слова",
+  "afkbot.option.alert_summary": "Сводка сеанса",
+  "afkbot.alert.inventory": "Инвентарь почти полон: свободно %s",
+  "afkbot.alert.mention": "Вас упомянули: %s",
+  "afkbot.alert.private": "Личное сообщение: %s",
+  "afkbot.alert.summary": "Приёмы пищи: %s · Починки: %s · Манёвры: %s",
+  "afkbot.stop.inventory": "Инвентарь почти полон (свободно %s)",
+  "afkbot.hud.inventory": "Инвентарь почти полон"
 }

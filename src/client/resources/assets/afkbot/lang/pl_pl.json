@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Importuj profil ze schowka",
   "afkbot.profiles.exported": "Skopiowano profil do schowka",
   "afkbot.profiles.imported": "Zaimportowano: %s",
-  "afkbot.profiles.import_invalid": "Schowek nie zawiera poprawnego profilu"
+  "afkbot.profiles.import_invalid": "Schowek nie zawiera poprawnego profilu",
+  "afkbot.option.inventory_alert": "Alarm ekwipunku",
+  "afkbot.option.inventory_free": "Wolne miejsca dla alarmu",
+  "afkbot.option.inventory_stop": "Stop przy pełnym",
+  "afkbot.option.alert_mention": "Alarm o wzmiance",
+  "afkbot.option.mention_words": "Obserwowane słowa",
+  "afkbot.option.alert_summary": "Podsumowanie sesji",
+  "afkbot.alert.inventory": "Ekwipunek prawie pełny: wolne miejsca %s",
+  "afkbot.alert.mention": "Wzmianka na czacie: %s",
+  "afkbot.alert.private": "Prywatna wiadomość: %s",
+  "afkbot.alert.summary": "Posiłki: %s · Naprawy: %s · Manewry: %s",
+  "afkbot.stop.inventory": "Ekwipunek prawie pełny (wolne miejsca %s)",
+  "afkbot.hud.inventory": "Ekwipunek prawie pełny"
 }

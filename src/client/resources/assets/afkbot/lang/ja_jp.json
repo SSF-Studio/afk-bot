@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "クリップボードからプロファイルを読み込む",
   "afkbot.profiles.exported": "プロファイルをクリップボードにコピーしました",
   "afkbot.profiles.imported": "読み込みました: %s",
-  "afkbot.profiles.import_invalid": "クリップボードに有効なプロファイルがありません"
+  "afkbot.profiles.import_invalid": "クリップボードに有効なプロファイルがありません",
+  "afkbot.option.inventory_alert": "インベントリ警告",
+  "afkbot.option.inventory_free": "警告する空きスロット数",
+  "afkbot.option.inventory_stop": "満杯なら停止",
+  "afkbot.option.alert_mention": "メンション通知",
+  "afkbot.option.mention_words": "監視する単語",
+  "afkbot.option.alert_summary": "セッション概要",
+  "afkbot.alert.inventory": "インベントリがほぼ満杯: 空き%s",
+  "afkbot.alert.mention": "チャットで呼ばれました: %s",
+  "afkbot.alert.private": "プライベートメッセージ: %s",
+  "afkbot.alert.summary": "食事: %s · 修理: %s · 回避動作: %s",
+  "afkbot.stop.inventory": "インベントリがほぼ満杯 (空き%s)",
+  "afkbot.hud.inventory": "インベントリがほぼ満杯"
 }

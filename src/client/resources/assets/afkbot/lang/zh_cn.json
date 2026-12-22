@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "从剪贴板导入配置",
   "afkbot.profiles.exported": "配置已复制到剪贴板",
   "afkbot.profiles.imported": "已导入：%s",
-  "afkbot.profiles.import_invalid": "剪贴板中没有有效的配置"
+  "afkbot.profiles.import_invalid": "剪贴板中没有有效的配置",
+  "afkbot.option.inventory_alert": "背包提醒",
+  "afkbot.option.inventory_free": "触发提醒的空格数",
+  "afkbot.option.inventory_stop": "背包将满时停止",
+  "afkbot.option.alert_mention": "提及提醒",
+  "afkbot.option.mention_words": "监视词语",
+  "afkbot.option.alert_summary": "会话摘要",
+  "afkbot.alert.inventory": "背包快满了：剩余 %s 个空格",
+  "afkbot.alert.mention": "聊天中提到了你：%s",
+  "afkbot.alert.private": "私聊消息：%s",
+  "afkbot.alert.summary": "进食：%s · 修复：%s · 动作：%s",
+  "afkbot.stop.inventory": "背包快满了（剩余 %s 个空格）",
+  "afkbot.hud.inventory": "背包快满了"
 }

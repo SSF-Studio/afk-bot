@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "Importar perfil da área de transferência",
   "afkbot.profiles.exported": "Perfil copiado para a área de transferência",
   "afkbot.profiles.imported": "Importado: %s",
-  "afkbot.profiles.import_invalid": "A área de transferência não tem um perfil válido"
+  "afkbot.profiles.import_invalid": "A área de transferência não tem um perfil válido",
+  "afkbot.option.inventory_alert": "Aviso de inventário",
+  "afkbot.option.inventory_free": "Espaços livres para avisar",
+  "afkbot.option.inventory_stop": "Parar se encher",
+  "afkbot.option.alert_mention": "Aviso de menção",
+  "afkbot.option.mention_words": "Palavras a vigiar",
+  "afkbot.option.alert_summary": "Resumo da sessão",
+  "afkbot.alert.inventory": "Inventário quase cheio: %s espaços livres",
+  "afkbot.alert.mention": "Foste mencionado: %s",
+  "afkbot.alert.private": "Mensagem privada: %s",
+  "afkbot.alert.summary": "Refeições: %s · Reparações: %s · Manobras: %s",
+  "afkbot.stop.inventory": "Inventário quase cheio (%s espaços livres)",
+  "afkbot.hud.inventory": "Inventário quase cheio"
 }

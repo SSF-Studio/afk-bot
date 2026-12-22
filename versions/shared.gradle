@@ -51,7 +51,19 @@ repositories {
 		name = 'Fabric'
 		url = 'https://maven.fabricmc.net/'
 	}
+	maven {
+		name = 'TerraformersMC'
+		url = 'https://maven.terraformersmc.com/releases/'
+	}
 	mavenCentral()
+}
+
+dependencies {
+	def obfuscated = project.findProperty('obfuscated') == 'true'
+	def modMenu = obfuscated ? '11.0.5' : '20.0.5'
+	add(obfuscated ? 'modCompileOnly' : 'compileOnly', "com.terraformersmc:modmenu:${modMenu}") {
+		transitive = false
+	}
 }
 
 java {

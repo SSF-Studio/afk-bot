@@ -18,19 +18,26 @@ import java.util.function.Predicate;
 public final class AfkScreen extends Screen {
     private final ConfigStore store;
     private final BotEngine engine;
+    private final Screen parent;
+    private boolean suspended;
     private Page page = Page.ACTIONS;
     private Dropdown<Profile> profileDropdown;
     private int left;
     private int row;
 
-    public AfkScreen(ConfigStore store, BotEngine engine) {
+    public AfkScreen(ConfigStore store, BotEngine engine, Screen parent) {
         super(Component.literal("AFK Bot"));
         this.store = store;
         this.engine = engine;
+        this.parent = parent;
     }
 
     @Override
     protected void init() {
+        if (parent != null && !suspended) {
+            suspended = true;
+            engine.suspendForMenu(minecraft);
+        }
         left = (width - Math.min(464, width - 16)) / 2;
         int panelWidth = width - left * 2;
         BotConfig config = store.config();
@@ -112,6 +119,10 @@ public final class AfkScreen extends Screen {
                 choice("eat_at", config.eatAtHunger, points -> Lang.tr("eat_value", points / 2),
                         value -> config.eatAtHunger = value, 6, 8, 10, 12, 14, 16, 18);
                 toggle("mend", config.autoMendEnabled, value -> config.autoMendEnabled = value);
+                toggle("inventory_alert", config.inventoryAlert, value -> config.inventoryAlert = value);
+                number("inventory_free", config.inventoryFreeSlots, 0, 35,
+                        value -> config.inventoryFreeSlots = value);
+                toggle("inventory_stop", config.inventoryStop, value -> config.inventoryStop = value);
             }
             case REJOIN -> {
                 toggle("rejoin", config.rejoinEnabled, value -> config.rejoinEnabled = value);
@@ -124,13 +135,17 @@ public final class AfkScreen extends Screen {
                 toggle("rejoin_same_spot", config.rejoinSameSpot, value -> config.rejoinSameSpot = value);
             }
             case ALERTS -> {
-                toggle("alert_sound", config.alertSound, value -> config.alertSound = value);
-                toggle("alert_webhook", config.alertWebhookEnabled, value -> config.alertWebhookEnabled = value);
+                toggles("alert_sound", config.alertSound, value -> config.alertSound = value,
+                        "alert_mention", config.alertMention, value -> config.alertMention = value);
+                line("mention_words", config.mentionWords, 120, value -> true,
+                        value -> config.mentionWords = value);
+                toggles("alert_webhook", config.alertWebhookEnabled, value -> config.alertWebhookEnabled = value,
+                        "alert_summary", config.alertSummary, value -> config.alertSummary = value);
                 webhookRow(config);
-                toggle("nearby", config.stopOnNearbyPlayer, value -> config.stopOnNearbyPlayer = value);
+                toggles("nearby", config.stopOnNearbyPlayer, value -> config.stopOnNearbyPlayer = value,
+                        "nearby_disconnect", config.nearbyDisconnect, value -> config.nearbyDisconnect = value);
                 decimal("nearby_radius", config.nearbyPlayerRadius, 2.0, 128.0,
                         value -> config.nearbyPlayerRadius = value);
-                toggle("nearby_disconnect", config.nearbyDisconnect, value -> config.nearbyDisconnect = value);
                 line("nearby_ignored", config.nearbyIgnored, 120, value -> true,
                         value -> config.nearbyIgnored = value);
             }
@@ -173,13 +188,25 @@ public final class AfkScreen extends Screen {
     }
 
     private int nextY() {
-        return page == Page.SAFETY || page == Page.AFK || page == Page.REJOIN || page == Page.ALERTS ? 75 + row++ * 20 : 79 + row++ * 21;
+        return page == Page.ACTIONS || page == Page.MOVEMENT || page == Page.EXTRA ? 79 + row++ * 21 : 75 + row++ * 20;
     }
 
     private void toggle(String label, boolean initial, Consumer<Boolean> update) {
+        toggleAt(left, nextY(), width - left * 2, label, initial, update);
+    }
+
+    private void toggles(String firstLabel, boolean firstInitial, Consumer<Boolean> firstUpdate,
+                         String secondLabel, boolean secondInitial, Consumer<Boolean> secondUpdate) {
+        int y = nextY();
         int panelWidth = width - left * 2;
+        int half = (panelWidth - 4) / 2;
+        toggleAt(left, y, half, firstLabel, firstInitial, firstUpdate);
+        toggleAt(left + half + 4, y, panelWidth - half - 4, secondLabel, secondInitial, secondUpdate);
+    }
+
+    private void toggleAt(int x, int y, int buttonWidth, String label, boolean initial, Consumer<Boolean> update) {
         addRenderableWidget(CycleButton.onOffBuilder(initial)
-                .create(left, nextY(), panelWidth, 20, Lang.tr("option." + label), (button, value) -> {
+                .create(x, y, buttonWidth, 20, Lang.tr("option." + label), (button, value) -> {
                     update.accept(value);
                     store.save();
                 }));
@@ -279,6 +306,11 @@ public final class AfkScreen extends Screen {
             }
         });
         addRenderableWidget(field);
+    }
+
+    @Override
+    public void onClose() {
+        Compat.setScreen(minecraft, parent);
     }
 
     @Override

@@ -145,5 +145,17 @@
   "afkbot.profiles.import": "클립보드에서 프로필 가져오기",
   "afkbot.profiles.exported": "프로필을 클립보드에 복사했습니다",
   "afkbot.profiles.imported": "가져옴: %s",
-  "afkbot.profiles.import_invalid": "클립보드에 올바른 프로필이 없습니다"
+  "afkbot.profiles.import_invalid": "클립보드에 올바른 프로필이 없습니다",
+  "afkbot.option.inventory_alert": "인벤토리 알림",
+  "afkbot.option.inventory_free": "알림 기준 빈 칸",
+  "afkbot.option.inventory_stop": "가득 차면 정지",
+  "afkbot.option.alert_mention": "언급 알림",
+  "afkbot.option.mention_words": "감시할 단어",
+  "afkbot.option.alert_summary": "세션 요약",
+  "afkbot.alert.inventory": "인벤토리가 거의 참: 빈 칸 %s개",
+  "afkbot.alert.mention": "채팅에서 언급됨: %s",
+  "afkbot.alert.private": "개인 메시지: %s",
+  "afkbot.alert.summary": "식사: %s · 수리: %s · 동작: %s",
+  "afkbot.stop.inventory": "인벤토리가 거의 참 (빈 칸 %s개)",
+  "afkbot.hud.inventory": "인벤토리가 거의 참"
 }
