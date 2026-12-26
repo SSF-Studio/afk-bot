@@ -36,7 +36,7 @@ public final class AutoEater {
         return warning;
     }
 
-    public boolean tryStart(LocalPlayer player, int slot, int eatAtHunger) {
+    public boolean tryStart(LocalPlayer player, int slot, int eatAtHunger, boolean canPause) {
         int hunger = player.getFoodData().getFoodLevel();
         if (hunger > eatAtHunger) {
             retryTicks = 0;
@@ -45,6 +45,9 @@ public final class AutoEater {
         }
         if (retryTicks > 0) {
             retryTicks--;
+            return false;
+        }
+        if (!canPause) {
             return false;
         }
         FoodProperties food = player.getInventory().getItem(slot).get(DataComponents.FOOD);

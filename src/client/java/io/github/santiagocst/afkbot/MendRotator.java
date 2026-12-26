@@ -52,9 +52,12 @@ public final class MendRotator {
                 && stack.getEnchantments().keySet().stream().anyMatch(holder -> holder.is(Enchantments.MENDING));
     }
 
-    public boolean tryStart(LocalPlayer player, int reservedSlot) {
+    public boolean tryStart(LocalPlayer player, int reservedSlot, boolean canPause) {
         if (retryTicks > 0) {
             retryTicks--;
+            return false;
+        }
+        if (!canPause) {
             return false;
         }
         ItemStack offhand = player.getOffhandItem();

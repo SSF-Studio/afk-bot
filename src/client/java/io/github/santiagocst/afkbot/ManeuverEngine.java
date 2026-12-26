@@ -19,6 +19,8 @@ public final class ManeuverEngine {
         public static final Input FAILED = new Input(false, false, false, false, false, false, Status.FAILED);
     }
 
+    private static final int SPRINT_TAP_TICKS = 8;
+
     private enum Phase { IDLE, SETTLE, ACTIONS, RETURN, RESTORE }
     private enum Action { LOOK, JUMP, SNEAK, STEP, IDLE }
 
@@ -284,7 +286,7 @@ public final class ManeuverEngine {
         Vec3 velocity = player.getDeltaMovement();
         if (position.distanceToSqr(origin) <= 0.15 * 0.15
                 && velocity.horizontalDistanceSqr() <= 0.025 * 0.025 && player.onGround()) {
-            if (++stableTicks >= 3) {
+            if (++stableTicks >= (moveCamera ? 3 : SPRINT_TAP_TICKS)) {
                 if (!moveCamera) {
                     phase = Phase.IDLE;
                     return Input.DONE;

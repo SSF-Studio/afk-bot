@@ -6,6 +6,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 
 public final class ChatWatcher {
+    private static final String INCOMING_WHISPER = "commands.message.display.incoming";
+
     private ChatWatcher() { }
 
     public static void register(BotEngine engine) {
@@ -13,22 +15,24 @@ public final class ChatWatcher {
             if (params.chatType().is(ChatType.MSG_COMMAND_OUTGOING)) {
                 return;
             }
-            engine.onChat(params.decorate(message), message, signed == null ? null : signed.sender(),
+            engine.onChat(message, signed == null ? message : signed.decoratedContent(),
+                    signed == null ? null : signed.sender(),
                     params.chatType().is(ChatType.MSG_COMMAND_INCOMING));
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay && !isGameNoise(message)) {
-                engine.onChat(message, message, null, false);
+            String key = translationKey(message);
+            if (!overlay && !isGameNoise(key)) {
+                engine.onChat(message, message, null, key.equals(INCOMING_WHISPER));
             }
         });
     }
 
-    private static boolean isGameNoise(Component message) {
-        if (!(message.getContents() instanceof TranslatableContents contents)) {
-            return false;
-        }
-        String key = contents.getKey();
+    private static String translationKey(Component message) {
+        return message.getContents() instanceof TranslatableContents contents ? contents.getKey() : "";
+    }
+
+    private static boolean isGameNoise(String key) {
         return key.startsWith("death.") || key.startsWith("chat.type.advancement") || key.startsWith("multiplayer.")
-                || key.startsWith("commands.") && !key.equals("commands.message.display.incoming");
+                || key.equals("chat.type.admin") || key.startsWith("commands.") && !key.equals(INCOMING_WHISPER);
     }
 }

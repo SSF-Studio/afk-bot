@@ -32,6 +32,10 @@ public final class BotEngine {
     private static final int INVENTORY_CHECK_TICKS = 20;
     private static final int INVENTORY_SLOTS = 36;
     private static final int MAX_CHAT_LENGTH = 300;
+    private static final int SQUARE_SIDES = 4;
+    private static final int SHORTEST_REST_TICKS = 2;
+    private static final double CENTERED_DISTANCE = 0.02;
+    private static final double COAST_TICKS = 2.2;
     private static long playerTeleportCount;
 
     public enum State { STOPPED, RUNNING, PAUSED }
@@ -62,6 +66,8 @@ public final class BotEngine {
     private JumpPhase jumpPhase = JumpPhase.NONE;
     private int jumpPhaseTicks;
     private boolean seenAir;
+    private boolean jumpDue;
+    private int squareTurn;
     private boolean recoveryArmed;
     private boolean resumeAfterRecovery;
     private RecoveryPhase recoveryPhase = RecoveryPhase.IDLE;
@@ -259,9 +265,10 @@ public final class BotEngine {
             }
         }
 
+        boolean squareOpen = squareTicksLeft(settings) > 0;
         if (config.antiAfkEnabled && ManeuverEngine.hasActions(config)) {
-            boolean canStart = !ManeuverEngine.needsGround(config)
-                    || client.player.onGround() && !client.player.isPassenger();
+            boolean canStart = !squareOpen && (!ManeuverEngine.needsGround(config)
+                    || client.player.onGround() && !client.player.isPassenger());
             if (maneuver.due(elapsedTicks) && canStart) {
                 maneuver.start(config);
                 ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
@@ -289,23 +296,26 @@ public final class BotEngine {
         }
 
         if (config.autoEatEnabled && jumpPhase == JumpPhase.NONE
-                && eater.tryStart(client.player, config.foodSlot - 1, config.eatAtHunger)) {
+                && eater.tryStart(client.player, config.foodSlot - 1, config.eatAtHunger, !squareOpen)) {
             ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
             ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
             runEating(client);
             return;
         }
         if (config.autoMendEnabled && jumpPhase == JumpPhase.NONE
-                && mender.tryStart(client.player, config.autoEatEnabled ? config.foodSlot - 1 : -1)) {
+                && mender.tryStart(client.player, config.autoEatEnabled ? config.foodSlot - 1 : -1, !squareOpen)) {
             ((KeyMappingAccess) client.options.keyAttack).afkbot$setClickCount(0);
             ((KeyMappingAccess) client.options.keyUse).afkbot$setClickCount(0);
             runMending(client);
             return;
         }
 
-        boolean jumpNow = updateJump(client, settings);
+        boolean jumpNow = updateJump(client, settings, squareOpen);
         if (state != State.RUNNING) {
             return;
+        }
+        if (jumpPhase == JumpPhase.NONE && movementTicks % squarePeriod(settings) == 0) {
+            squareTurn = nextSquareTurn(client.player);
         }
         Movement movement = jumpPhase == JumpPhase.NONE ? movementAt(settings, movementTicks++) : Movement.NONE;
         hold(client.options.keyLeft, movement == Movement.LEFT);
@@ -432,14 +442,40 @@ public final class BotEngine {
         jumpPhaseTicks = 0;
         seenAir = false;
         if (settings.movementEnabled && settings.movementPattern == MovementPattern.SQUARE) {
-            long period = Math.max(settings.movementIntervalTicks, 4L * settings.stepTicks);
-            long phase = movementTicks % period;
-            if (phase > 0 && phase < 4L * settings.stepTicks) {
-                movementTicks += 4L * settings.stepTicks - phase;
-            }
+            movementTicks += squareTicksLeft(settings);
         } else {
             movementTicks = 0;
         }
+    }
+
+    private long squareTicksLeft(ProfileSettings settings) {
+        if (!settings.movementEnabled || settings.movementPattern != MovementPattern.SQUARE) {
+            return 0;
+        }
+        long walking = (long) SQUARE_SIDES * settings.stepTicks;
+        long phase = movementTicks % squarePeriod(settings);
+        return phase > 0 && phase < walking ? walking - phase : 0;
+    }
+
+    private static long squarePeriod(ProfileSettings settings) {
+        long walking = (long) SQUARE_SIDES * settings.stepTicks;
+        return settings.movementIntervalTicks - walking < SHORTEST_REST_TICKS ? walking : settings.movementIntervalTicks;
+    }
+
+    private int nextSquareTurn(LocalPlayer player) {
+        Vec3 velocity = player.getDeltaMovement();
+        double dx = player.getX() + velocity.x * COAST_TICKS - origin.x;
+        double dz = player.getZ() + velocity.z * COAST_TICKS - origin.z;
+        if (dx * dx + dz * dz < CENTERED_DISTANCE * CENTERED_DISTANCE) {
+            return (squareTurn + 2) % SQUARE_SIDES;
+        }
+        double yaw = Math.toRadians(player.getYRot());
+        boolean goRight = dx * Math.cos(yaw) + dz * Math.sin(yaw) > 0;
+        boolean goForward = -dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0;
+        if (goForward) {
+            return goRight ? 0 : 3;
+        }
+        return goRight ? 1 : 2;
     }
 
     private void runReturnHome(Minecraft client, BotConfig config, ProfileSettings settings) {
@@ -524,14 +560,19 @@ public final class BotEngine {
         return Compat.physicalDown(mapping);
     }
 
-    private boolean updateJump(Minecraft client, ProfileSettings settings) {
+    private boolean updateJump(Minecraft client, ProfileSettings settings, boolean squareOpen) {
         if (!settings.jumpEnabled) {
             jumpPhase = JumpPhase.NONE;
+            jumpDue = false;
             return false;
         }
-        if (jumpPhase == JumpPhase.NONE && elapsedTicks % settings.jumpIntervalTicks == 0) {
-            jumpPhase = JumpPhase.SETTLE;
-            jumpPhaseTicks = 0;
+        if (jumpPhase == JumpPhase.NONE) {
+            jumpDue |= elapsedTicks % settings.jumpIntervalTicks == 0;
+            if (jumpDue && !squareOpen) {
+                jumpDue = false;
+                jumpPhase = JumpPhase.SETTLE;
+                jumpPhaseTicks = 0;
+            }
         }
         if (jumpPhase == JumpPhase.SETTLE) {
             jumpPhaseTicks++;
@@ -565,17 +606,15 @@ public final class BotEngine {
             case FORWARD_BACK -> ((tick + settings.stepTicks / 2) / settings.stepTicks) % 2 == 0
                     ? Movement.FORWARD : Movement.BACK;
             case SQUARE -> {
-                long period = Math.max(settings.movementIntervalTicks, 4L * settings.stepTicks);
-                long phase = tick % period / settings.stepTicks;
-                if (phase < 4 && tick / period % 2 == 1) {
-                    phase = (phase + 2) % 4;
+                long side = tick % squarePeriod(settings) / settings.stepTicks;
+                if (side >= SQUARE_SIDES) {
+                    yield Movement.NONE;
                 }
-                yield switch ((int) phase) {
+                yield switch ((int) (side + squareTurn) % SQUARE_SIDES) {
                     case 0 -> Movement.FORWARD;
                     case 1 -> Movement.RIGHT;
                     case 2 -> Movement.BACK;
-                    case 3 -> Movement.LEFT;
-                    default -> Movement.NONE;
+                    default -> Movement.LEFT;
                 };
             }
         };
@@ -815,6 +854,8 @@ public final class BotEngine {
         jumpPhase = JumpPhase.NONE;
         jumpPhaseTicks = 0;
         seenAir = false;
+        jumpDue = false;
+        squareTurn = 2;
         stopReason = Component.empty();
         keepRunningUnfocused(client);
         state = State.RUNNING;
