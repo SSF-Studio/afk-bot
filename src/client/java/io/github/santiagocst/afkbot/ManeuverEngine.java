@@ -20,6 +20,9 @@ public final class ManeuverEngine {
     }
 
     private static final int SPRINT_TAP_TICKS = 8;
+    private static final int RETURN_TICKS = 100;
+    private static final double NEAR_RETURN_BLOCKS = 2.0;
+    private static final double SLOWEST_RETURN_SPEED = 0.15;
 
     private enum Phase { IDLE, SETTLE, ACTIONS, RETURN, RESTORE }
     private enum Action { LOOK, JUMP, SNEAK, STEP, IDLE }
@@ -32,6 +35,7 @@ public final class ManeuverEngine {
     private int actionTicks;
     private int actionDuration;
     private int returnTicks;
+    private int returnLimit = RETURN_TICKS;
     private int stableTicks;
     private boolean jumpStarted;
     private boolean seenAir;
@@ -127,14 +131,12 @@ public final class ManeuverEngine {
         failureReason = Component.empty();
     }
 
-    public Input tick(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch, double maxDrift) {
-        Vec3 position = player.position();
-        double dx = position.x - origin.x;
-        double dy = position.y - origin.y;
-        double dz = position.z - origin.z;
+    public Input tick(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch, double maxDrift,
+                      double horizontalDrift) {
+        double dy = player.getY() - origin.y;
         boolean outOfHeight = dy < -maxDrift || dy > maxDrift
                 && (player.onGround() || player.isInWater() || player.isInLava());
-        if (dx * dx + dz * dz > maxDrift * maxDrift || outOfHeight) {
+        if (horizontalDrift > maxDrift || outOfHeight) {
             failureReason = Lang.tr("stop.maneuver_drift");
             return Input.FAILED;
         }
@@ -156,7 +158,7 @@ public final class ManeuverEngine {
             return tickReturn(player, origin, savedYaw, savedPitch);
         }
         if (phase == Phase.RESTORE) {
-            if (++returnTicks > 100) {
+            if (++returnTicks > returnLimit) {
                 failureReason = Lang.tr("stop.maneuver_return");
                 return Input.FAILED;
             }
@@ -278,11 +280,22 @@ public final class ManeuverEngine {
     }
 
     private Input tickReturn(LocalPlayer player, Vec3 origin, float savedYaw, float savedPitch) {
-        if (++returnTicks > 100) {
+        Vec3 position = player.position();
+        if (returnTicks == 0) {
+            double distance = Math.hypot(origin.x - position.x, origin.z - position.z);
+            returnLimit = distance <= NEAR_RETURN_BLOCKS ? RETURN_TICKS
+                    : RETURN_TICKS + (int) Math.ceil(distance / SLOWEST_RETURN_SPEED);
+            if (distance > NEAR_RETURN_BLOCKS) {
+                beginRestore(player, savedYaw, savedPitch);
+            }
+        }
+        if (++returnTicks > returnLimit) {
             failureReason = Lang.tr("stop.maneuver_return");
             return Input.FAILED;
         }
-        Vec3 position = player.position();
+        if (phase == Phase.RESTORE) {
+            return Input.NONE;
+        }
         Vec3 velocity = player.getDeltaMovement();
         if (position.distanceToSqr(origin) <= 0.15 * 0.15
                 && velocity.horizontalDistanceSqr() <= 0.025 * 0.025 && player.onGround()) {

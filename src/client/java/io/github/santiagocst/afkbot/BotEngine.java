@@ -36,6 +36,10 @@ public final class BotEngine {
     private static final int SHORTEST_REST_TICKS = 2;
     private static final double CENTERED_DISTANCE = 0.02;
     private static final double COAST_TICKS = 2.2;
+    private static final double WALKING_SPEED = 0.1;
+    private static final double BLOCKS_PER_TICK_AND_SPEED = 2.1585;
+    private static final double TURN_LOSS_TICKS = 0.5;
+    private static final double SPEED_CHANGE = 0.001;
     private static long playerTeleportCount;
 
     public enum State { STOPPED, RUNNING, PAUSED }
@@ -68,6 +72,8 @@ public final class BotEngine {
     private boolean seenAir;
     private boolean jumpDue;
     private int squareTurn;
+    private boolean routeShifted;
+    private double routeSpeed;
     private boolean recoveryArmed;
     private boolean resumeAfterRecovery;
     private RecoveryPhase recoveryPhase = RecoveryPhase.IDLE;
@@ -197,6 +203,9 @@ public final class BotEngine {
             if (!client.level.dimension().equals(startingDimension)) {
                 startingDimension = client.level.dimension();
                 origin = client.player.position();
+                movementTicks = 0;
+                routeShifted = false;
+                routeSpeed = 0;
             }
         }
         if (Compat.screen(client) != null || Compat.overlay(client)) {
@@ -227,12 +236,12 @@ public final class BotEngine {
                 return;
             }
         }
+        trackRouteSpeed(client.player);
         Vec3 position = client.player.position();
         double dy = position.y - origin.y;
         boolean outOfHeight = dy < -config.maxDriftBlocks || dy > config.maxDriftBlocks
                 && (client.player.onGround() || client.player.isInWater() || client.player.isInLava());
-        if (config.stopOnDrift && (horizontalDriftSquared(position) > config.maxDriftBlocks * config.maxDriftBlocks
-                || outOfHeight)) {
+        if (config.stopOnDrift && (horizontalDrift(client.player) > config.maxDriftBlocks || outOfHeight)) {
             stop(client, Lang.tr("stop.drift"));
             return;
         }
@@ -277,7 +286,7 @@ public final class BotEngine {
             }
             if (maneuver.active()) {
                 ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch,
-                        config.maxDriftBlocks);
+                        config.maxDriftBlocks, horizontalDrift(client.player));
                 if (input.status() == ManeuverEngine.Status.FAILED) {
                     stop(client, maneuver.failureReason());
                     return;
@@ -318,6 +327,7 @@ public final class BotEngine {
             squareTurn = nextSquareTurn(client.player);
         }
         Movement movement = jumpPhase == JumpPhase.NONE ? movementAt(settings, movementTicks++) : Movement.NONE;
+        routeShifted |= movement != Movement.NONE && client.player.horizontalCollision;
         hold(client.options.keyLeft, movement == Movement.LEFT);
         hold(client.options.keyRight, movement == Movement.RIGHT);
         hold(client.options.keyUp, movement == Movement.FORWARD);
@@ -431,10 +441,36 @@ public final class BotEngine {
                 && stack.getMaxDamage() - stack.getDamageValue() <= 5;
     }
 
-    private double horizontalDriftSquared(Vec3 position) {
-        double dx = position.x - origin.x;
-        double dz = position.z - origin.z;
-        return dx * dx + dz * dz;
+    private double horizontalDrift(LocalPlayer player) {
+        double dx = player.getX() - origin.x;
+        double dz = player.getZ() - origin.z;
+        double distance = Math.hypot(dx, dz);
+        ProfileSettings settings = activeProfile.settings();
+        if (!settings.movementEnabled || settings.movementPattern == MovementPattern.NONE) {
+            return distance;
+        }
+        double step = (settings.stepTicks - TURN_LOSS_TICKS) * BLOCKS_PER_TICK_AND_SPEED
+                * Math.max(WALKING_SPEED, routeSpeed);
+        double reach = settings.movementPattern == MovementPattern.SQUARE || routeShifted ? step : step / 2;
+        double sideReach = settings.movementPattern == MovementPattern.FORWARD_BACK ? 0 : reach;
+        double frontReach = settings.movementPattern == MovementPattern.STRAFE ? 0 : reach;
+        if (Math.hypot(sideReach, frontReach) <= store.config().maxDriftBlocks) {
+            return distance;
+        }
+        double yaw = Math.toRadians(savedYaw);
+        double side = Math.abs(dx * Math.cos(yaw) + dz * Math.sin(yaw));
+        double front = Math.abs(dz * Math.cos(yaw) - dx * Math.sin(yaw));
+        return Math.hypot(Math.max(0, side - sideReach), Math.max(0, front - frontReach));
+    }
+
+    private void trackRouteSpeed(LocalPlayer player) {
+        double speed = player.getSpeed();
+        routeShifted |= routeSpeed > 0 && Math.abs(speed - routeSpeed) > SPEED_CHANGE;
+        routeSpeed = Math.max(routeSpeed, speed);
+    }
+
+    private boolean outsideRoute(LocalPlayer player) {
+        return Math.hypot(horizontalDrift(player), player.getY() - origin.y) >= store.config().maxDriftBlocks;
     }
 
     private void resetMovementPhase(ProfileSettings settings) {
@@ -479,7 +515,8 @@ public final class BotEngine {
     }
 
     private void runReturnHome(Minecraft client, BotConfig config, ProfileSettings settings) {
-        ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch, config.maxDriftBlocks);
+        ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch,
+                config.maxDriftBlocks, horizontalDrift(client.player));
         if (input.status() == ManeuverEngine.Status.FAILED) {
             stop(client, maneuver.failureReason());
             return;
@@ -504,9 +541,7 @@ public final class BotEngine {
         float homeYaw = savedYaw;
         float homePitch = savedPitch;
         boolean sameSpot = store.config().rejoinSameSpot && home != null;
-        double limit = store.config().maxDriftBlocks;
-        if (sameSpot && (!client.level.dimension().equals(startingDimension)
-                || client.player.position().distanceToSqr(home) >= limit * limit)) {
+        if (sameSpot && (!client.level.dimension().equals(startingDimension) || outsideRoute(client.player))) {
             reconnector.disarm();
             stop(client, Lang.tr("stop.rejoin_elsewhere"));
             return;
@@ -515,6 +550,8 @@ public final class BotEngine {
         int maneuversDone = maneuvers;
         int mealsStart = mealsBefore;
         int repairsStart = repairsBefore;
+        boolean shiftedBefore = routeShifted;
+        double speedBefore = routeSpeed;
         start(client);
         elapsedTicks = elapsedBefore;
         maneuvers = maneuversDone;
@@ -526,6 +563,8 @@ public final class BotEngine {
         }
         if (sameSpot && state == State.RUNNING) {
             origin = home;
+            routeShifted = shiftedBefore;
+            routeSpeed = speedBefore;
             savedYaw = homeYaw;
             savedPitch = homePitch;
             returningHome = true;
@@ -712,7 +751,7 @@ public final class BotEngine {
                 return true;
             }
             ManeuverEngine.Input input = maneuver.tick(client.player, origin, savedYaw, savedPitch,
-                    store.config().maxDriftBlocks);
+                    store.config().maxDriftBlocks, horizontalDrift(client.player));
             if (input.status() == ManeuverEngine.Status.FAILED) {
                 failRecovery(client, maneuver.failureReason());
                 return true;
@@ -744,8 +783,7 @@ public final class BotEngine {
                 && Compat.clientLoaded(client)) {
             if (++arrivalTicks >= 5) {
                 if (!client.level.dimension().equals(startingDimension)
-                        || client.player.position().distanceToSqr(origin)
-                        >= store.config().maxDriftBlocks * store.config().maxDriftBlocks) {
+                        || outsideRoute(client.player)) {
                     failRecovery(client, Lang.tr("recovery.fail.out_of_bounds"));
                     return true;
                 }
@@ -856,6 +894,8 @@ public final class BotEngine {
         seenAir = false;
         jumpDue = false;
         squareTurn = 2;
+        routeShifted = false;
+        routeSpeed = 0;
         stopReason = Component.empty();
         keepRunningUnfocused(client);
         state = State.RUNNING;
